@@ -1,0 +1,62 @@
+# Configuration
+
+Everything is in one file: `~/Library/Application Support/Snaply/config.json` (menu bar icon → **Reveal Config File**). The app writes it; you can edit it by hand, keep it in your dotfiles, or share layouts.
+
+```json
+{
+  "version": 1,
+  "enabled": true,
+  "dragModifier": "shift",
+  "requireModifier": true,
+  "hotkeysEnabled": true,
+  "hotkeyModifiers": ["control", "option"],
+  "gap": 8,
+  "restoreSizeOnUnsnap": true,
+  "showOverlayOnAllDisplays": true,
+  "layouts": [
+    {
+      "id": "my-layout",
+      "name": "Code + Browser + Chat",
+      "zones": [
+        { "id": 1, "x": 0,   "y": 0,   "width": 0.5, "height": 1 },
+        { "id": 2, "x": 0.5, "y": 0,   "width": 0.5, "height": 0.6 },
+        { "id": 3, "x": 0.5, "y": 0.6, "width": 0.5, "height": 0.4 }
+      ]
+    }
+  ],
+  "displayLayouts": {
+    "37D8832A-2D66-02CA-B9F7-8F30A301B230": "my-layout"
+  }
+}
+```
+
+| Key | Type | Meaning |
+|---|---|---|
+| `enabled` | bool | Master switch for drag snapping and shortcuts |
+| `dragModifier` | `shift` \| `control` \| `option` \| `command` | Trigger key while dragging |
+| `requireModifier` | bool | `true`: zones show while the key is held. `false`: zones show on every drag and the key hides them |
+| `hotkeysEnabled` | bool | Shortcuts on / off |
+| `hotkeyModifiers` | array of modifiers | Combined with 1–9 and ←/→. Must include control, option or command |
+| `gap` | number, 0–64 | Points between zones and at the display edge |
+| `restoreSizeOnUnsnap` | bool | Give a window its old size back when it is dragged out of a zone |
+| `showOverlayOnAllDisplays` | bool | Show zones on every display during a drag, or only the one under the pointer |
+| `layouts[].id` | string | Unique; referenced by `displayLayouts` |
+| `layouts[].allowOverlap` | bool, default `false` | Editor behaviour only: tiled with linked edges, or free to overlap |
+| `layouts[].zones[].id` | integer ≥ 1 | The zone number |
+| `layouts[].zones[].x` `y` `width` `height` | 0…1 | Fraction of the display's usable area, from the top-left |
+| `layouts[].zones[].fixedWidth` | number (points), optional | Locked width; see [zones and displays](zones-and-displays.md#how-a-locked-width-is-applied) |
+| `displayLayouts` | object | Display UUID → layout id. Machine-specific; layouts transfer between Macs, assignments do not |
+
+## How the file is read
+
+- **Every key is optional.** Missing keys take their default; `{"gap": 0}` is a valid file.
+- **Odd values are repaired silently:** the gap is clamped; zones are clamped into the display; empty or broken zones, duplicate zone numbers and duplicate layout ids are dropped (first wins); assignments to layouts that no longer exist are removed; an empty layout list is replaced by the defaults.
+- **Edits are picked up as you save,** about a quarter of a second later. Snaply watches both the folder and the file, because editors save in two ways: some replace the file, others write into it.
+
+## When the file is wrong
+
+Invalid JSON or a value of the wrong type fails the whole load, and the error names the place (for example `layouts[0].zones[2].width`). Then:
+
+- Snaply keeps running on the last good config.
+- The file is left exactly as you wrote it; the menu and Settings show the error.
+- If you change a setting in the app while the file is unreadable, the file is first copied to `config.invalid-<timestamp>.json` next to it, so hand-written layouts are not lost. If that copy cannot be made, nothing is overwritten.

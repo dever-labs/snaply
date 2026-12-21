@@ -42,7 +42,7 @@ Snaply runs with **Accessibility access**, which macOS grants as a whole: an app
 - **Untrusted config.** `config.json` is decoded into fixed types and sanitized; it contains no paths, commands or code.
 - **One subprocess,** started only when the user clicks *Reset Entry*: `/usr/bin/tccutil reset Accessibility com.deverlabs.snaply`, with a fixed path and arguments.
 
-Details: [security and privacy](docs/08-crosscutting-concepts/security-and-privacy.md).
+Details: [security and privacy](docs/security-and-privacy.md).
 
 ## Release Integrity
 
@@ -54,4 +54,4 @@ Details: [security and privacy](docs/08-crosscutting-concepts/security-and-priva
   ```
 
 - The Homebrew cask pins the archive's SHA-256.
-- How a build is signed (ad-hoc, self-signed or Developer ID) is described in [ADR-006](docs/09-architecture-decisions/adr-006-signing-and-distribution.md). A build that is not notarized by Apple relies on the cask checksum and the attestation for integrity.
+- How a build is signed (ad-hoc, self-signed or Developer ID) is described in [releasing](docs/releasing.md#signing). A build that is not notarized by Apple relies on the cask checksum and the attestation for integrity.

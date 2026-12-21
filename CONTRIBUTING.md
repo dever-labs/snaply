@@ -20,7 +20,7 @@ open dist/Snaply.app                # run it
 
 Before opening a PR, make sure `swift test` passes and `scripts/build-app.sh` succeeds. GitHub Actions runs both on every pull request.
 
-**The Accessibility permission during development.** macOS ties the permission to the app's signature, and an ad-hoc signed build gets a new one every time. After each rebuild, click *Reset Entry* in Snaply's permission window and switch Snaply on again — or sign with a stable local certificate so the grant survives. Both are explained in [local development](docs/07-deployment-view/local-development.md).
+**The Accessibility permission during development.** macOS ties the permission to the app's signature, and an ad-hoc signed build gets a new one every time. After each rebuild, click *Reset Entry* in Snaply's permission window and switch Snaply on again — or sign with a stable local certificate so the grant survives. Both are explained in [development](docs/development.md#the-accessibility-permission-while-developing).
 
 ## Where things go
 
@@ -33,14 +33,14 @@ Before opening a PR, make sure `swift test` passes and `scripts/build-app.sh` su
 
 The rule of thumb: **if it can be written without importing AppKit, it belongs in `SnaplyCore` and gets a unit test.** The app target cannot be tested in CI (it needs a granted permission), so keeping decisions in the core is what keeps Snaply reliable.
 
-Start with the [architecture docs](docs/README.md) — the [building block view](docs/05-building-block-view/overview.md) and the [drag-to-snap flow](docs/06-runtime-view/drag-to-snap.md) cover most of what you need.
+Start with [how it works](docs/how-it-works.md); it covers the modules and the drag-to-snap flow.
 
 ## Pull Request Guidelines
 
 - **One concern per PR** — don't bundle unrelated changes
 - **Describe the change** — what and why, not just how
 - **Add tests** for anything in `SnaplyCore`
-- **For changes to the app target,** say what you tried by hand; the [manual checklist](docs/08-crosscutting-concepts/testing.md#manual-test-checklist) lists the cases worth covering
+- **For changes to the app target,** say what you tried by hand; the [manual checklist](docs/development.md#manual-test-checklist) lists the cases worth covering
 - **Update the docs** in `docs/` when behaviour, configuration or architecture changes
 - **Keep commits clean** — squash fixups before asking for review
 
@@ -95,7 +95,7 @@ Open an [issue](https://github.com/dever-labs/snaply/issues/new) and include:
 
 ## Suggesting Features
 
-Open an issue describing the problem you want solved. Please discuss before building large features to avoid wasted effort; the [known gaps](docs/11-risks-and-technical-debt/technical-debt.md) list shows what is already on the radar.
+Open an issue describing the problem you want solved. Please discuss before building large features to avoid wasted effort; the [known gaps](docs/development.md#known-gaps) list shows what is already on the radar.
 
 ## Security Vulnerabilities
 

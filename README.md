@@ -106,7 +106,7 @@ A few layouts and how to get them:
 - **Large left, two stacked right:** *Full Screen* → *Split ◫* → select the right half → *Split ⊟* → drag the dividers
 - **Medium · large · two small (ultrawide):** template *Ultrawide*, adjust the dividers, select the centre zone and *Lock Width*
 
-More in [creating and editing zones](docs/06-runtime-view/zone-editing.md) and [displays and switching monitors](docs/08-crosscutting-concepts/displays-and-monitor-switching.md).
+More in [zones and displays](docs/zones-and-displays.md), including what happens when you switch monitors.
 
 ---
 
@@ -134,7 +134,7 @@ Everything is stored in `~/Library/Application Support/Snaply/config.json` (menu
 }
 ```
 
-Zone coordinates are fractions of the display's usable area, measured from the top-left. Every key is optional. Full reference: [configuration](docs/08-crosscutting-concepts/configuration.md).
+Zone coordinates are fractions of the display's usable area, measured from the top-left. Every key is optional. Full reference: [configuration](docs/configuration.md).
 
 ---
 
@@ -163,7 +163,7 @@ Accessibility access is powerful, so this is spelled out:
 - It **cannot delay, block or change** your input.
 - It makes **no network connections.** It writes its config file and one preference flag of its own, and nothing else — with one exception you choose yourself: if you accept its offer to turn off macOS' drag tiling, it switches off those three macOS settings.
 
-The full account, including the list of system interfaces used, is in [security and privacy](docs/08-crosscutting-concepts/security-and-privacy.md).
+The full account, including the list of system interfaces used, is in [security and privacy](docs/security-and-privacy.md).
 
 ---
 
@@ -183,20 +183,19 @@ scripts/build-app.sh
 open dist/Snaply.app
 ```
 
-See [local development](docs/07-deployment-view/local-development.md) for signing options and why a locally rebuilt app needs its Accessibility permission granted again.
+See [development](docs/development.md) for signing options and why a locally rebuilt app needs its Accessibility permission granted again.
 
 ---
 
 ## Documentation
 
-Architecture documentation follows [arc42](https://arc42.org) and lives in [`docs/`](docs/README.md):
+How Snaply is built and why, in [`docs/`](docs/README.md):
 
 | | |
 |---|---|
-| [Goals and requirements](docs/01-introduction-and-goals/) | [Runtime flows](docs/06-runtime-view/) |
-| [Context and scope](docs/03-context-and-scope/) | [Deployment and release](docs/07-deployment-view/) |
-| [Solution strategy](docs/04-solution-strategy/) | [Crosscutting concepts](docs/08-crosscutting-concepts/) |
-| [Building blocks](docs/05-building-block-view/) | [Architecture decisions](docs/09-architecture-decisions/) |
+| [How it works](docs/how-it-works.md) | [Security and privacy](docs/security-and-privacy.md) |
+| [Zones and displays](docs/zones-and-displays.md) | [Development](docs/development.md) |
+| [Configuration](docs/configuration.md) | [Releasing](docs/releasing.md) |
 
 ---
 
