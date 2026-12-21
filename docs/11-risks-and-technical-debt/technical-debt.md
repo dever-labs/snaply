@@ -20,7 +20,7 @@
 
 ## Code-level notes
 
-- `AppDelegate` is the composition root *and* builds the menu (~420 lines). Split the menu builder out if it grows.
+- `AppDelegate` is the composition root *and* builds the menu (~470 lines). Split the menu builder out if it grows.
 - `AXWindow.setFrame` restores `AXEnhancedUserInterface` synchronously; if an app turns out to need a delay before restoring, that is the place.
 - `Screens.all()` is recomputed on demand. Cheap today; cache per gesture if profiling ever says otherwise (drag already does).
 - Swift 5 language mode. Moving to Swift 6 strict concurrency would mean annotating the app target `@MainActor` and wrapping the Carbon callback.
