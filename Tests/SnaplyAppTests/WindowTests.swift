@@ -226,7 +226,8 @@ final class WindowTests: XCTestCase {
 
         target.window.setFrame(home, within: screen.visibleFrame)
         target.activate()
-        let zone = zones[2]
+        // Zone 2: the test drag is 24 steps, and a first step longer than 24 pt reads as "not a window drag".
+        let zone = zones[1]
         let drop = Geometry.dropTarget(in: zone.frame)
         var shown = false
         Input.drag(
@@ -235,7 +236,7 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(shown, "Zones were not showing during a Shift-drag with drop targets on.")
         XCTAssertTrue(
             E2E.wait(3) { Geometry.approximatelyEqual(self.target.frame, zone.frame, tolerance: 2) },
-            "With the trigger key the window is at \(target.frame), not in zone 3 \(zone.frame).")
+            "With the trigger key the window is at \(target.frame), not in zone 2 \(zone.frame).")
     }
 
     /// Snaps the window from `home` into each of the zones in turn and waits for the window server to agree.
