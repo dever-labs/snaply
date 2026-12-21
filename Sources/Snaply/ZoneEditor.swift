@@ -9,11 +9,15 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
     private let canvas: EditorCanvas
     private let nameField = NSTextField()
     private let layoutID: String
+    private let original: Layout
+    /// The display this editor covers.
+    let displayID: String
     private let overlapBox = NSButton(checkboxWithTitle: "Allow overlapping zones", target: nil, action: nil)
     private var onFinish: ((Layout?) -> Void)?
 
     init(screen: ResolvedScreen, layout: Layout, onFinish: @escaping (Layout?) -> Void) {
         self.layoutID = layout.id
+        self.displayID = screen.geometry.id
         self.onFinish = onFinish
 
         let frame = screen.screen.frame
@@ -21,6 +25,7 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         // Show zones as they really land on this display, fixed widths applied.
         let shown = Geometry.resolvingFixedWidths(layout.zones, areaWidth: Double(area.width))
         canvas = EditorCanvas(frame: CGRect(origin: .zero, size: frame.size), area: area, zones: shown)
+        original = Layout(id: layout.id, name: layout.name, zones: shown, allowOverlap: layout.allowOverlap)
 
         window = EditorWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.setFrame(frame, display: false)
@@ -65,6 +70,30 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         finish(save: false)
     }
 
+    /// The layout as it stands in the editor right now.
+    var draft: Layout {
+        let name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Layout(
+            id: layoutID, name: name.isEmpty ? "Untitled" : name, zones: canvas.zones, allowOverlap: canvas.allowOverlap)
+    }
+
+    var hasChanges: Bool { draft != original }
+
+    /// Takes the editor off screen without saving or cancelling and hands back
+    /// the work in progress, so it can be reopened or offered for saving.
+    func detach() -> Layout {
+        let current = draft
+        onFinish = nil
+        hideWindows()
+        return current
+    }
+
+    private func hideWindows() {
+        window.removeChildWindow(panel)
+        panel.orderOut(nil)
+        window.orderOut(nil)
+    }
+
     private func finish(save: Bool) {
         var result: Layout?
         if save {
@@ -72,15 +101,9 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
                 NSSound.beep()
                 return
             }
-            let name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            result = Layout(
-                id: layoutID, name: name.isEmpty ? "Untitled" : name, zones: canvas.zones,
-                allowOverlap: canvas.allowOverlap
-            ).sanitized()
+            result = draft.sanitized()
         }
-        window.removeChildWindow(panel)
-        panel.orderOut(nil)
-        window.orderOut(nil)
+        hideWindows()
         let callback = onFinish
         onFinish = nil
         callback?(result)
@@ -114,7 +137,7 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
 
         let hint = NSTextField(
             wrappingLabelWithString:
-                "Drag on empty space to draw a zone. Drag a zone to move it, or its edges to resize; zones sharing that edge resize with it. "
+                "Drag on empty space to draw a zone. Drag a zone onto another to swap them, or into free space to move it. Drag an edge to resize; zones sharing that edge resize with it. "
                 + "Press 1–9 to renumber the selected zone, ⌫ to delete it. Edges stick to other zones and to halves, thirds and quarters. "
                 + "Lock Width keeps a zone the same size in points on other wide displays."
         )
@@ -197,6 +220,8 @@ final class EditorCanvas: NSView {
     private var selectedID: Int?
     private var draft: Zone?
     private var drag: Drag?
+    /// The zone a dragged zone would trade places with if dropped now.
+    private var swapTargetID: Int?
 
     private struct Edges: OptionSet {
         let rawValue: Int
@@ -340,9 +365,15 @@ final class EditorCanvas: NSView {
         needsDisplay = true
     }
 
+    /// Locked widths only take effect on a display wide enough for them.
+    private func locksApply(_ zones: [Zone]) -> Bool {
+        Geometry.fixedWidthsApply(zones, areaWidth: Double(area.width))
+    }
+
     override func mouseDragged(with event: NSEvent) {
         guard let drag else { return }
-        let p = normalized(convert(event.locationInWindow, from: nil))
+        let viewPoint = convert(event.locationInWindow, from: nil)
+        let p = normalized(viewPoint)
         let thresholdX = Double(10 / area.width), thresholdY = Double(10 / area.height)
         let minimum = Zone.minimumSize
 
@@ -371,15 +402,24 @@ final class EditorCanvas: NSView {
             var moved = original
             moved.x = place(original.x + Double(p.x - start.x), original.width, guides.x, thresholdX)
             moved.y = place(original.y + Double(p.y - start.y), original.height, guides.y, thresholdY)
-            // Tiled layouts: a zone only moves into free space.
-            if allowOverlap || !zones.contains(where: { $0.id != moved.id && EditorGeometry.overlaps($0, moved) }) {
+            if allowOverlap {
                 replace(moved)
+            } else if let target = zones.first(where: { $0.id != original.id && viewRect($0).contains(viewPoint) }) {
+                // Tiled layouts: over another zone, offer to trade places with it.
+                swapTargetID = target.id
+                replace(original)
+            } else {
+                // ...and otherwise a zone only moves into free space.
+                swapTargetID = nil
+                if !zones.contains(where: { $0.id != moved.id && EditorGeometry.overlaps($0, moved) }) { replace(moved) }
             }
 
         case .resize(let original, let edges, let snapshot) where !allowOverlap:
             let guides = EditorGeometry.guides(for: snapshot, excluding: original.id)
-            let px = EditorGeometry.snap(Double(p.x), to: guides.x, threshold: thresholdX)
-            let py = EditorGeometry.snap(Double(p.y), to: guides.y, threshold: thresholdY)
+            let startX = edges.contains(.left) ? original.x : original.x + original.width
+            let startY = edges.contains(.top) ? original.y : original.y + original.height
+            let px = EditorGeometry.snap(Double(p.x), to: guides.x, threshold: thresholdX, startingAt: startX)
+            let py = EditorGeometry.snap(Double(p.y), to: guides.y, threshold: thresholdY, startingAt: startY)
             var result = snapshot
             let moves: [(Edges, EditorGeometry.Edge, Double)] = [
                 (.left, .left, px), (.right, .right, px), (.top, .top, py), (.bottom, .bottom, py),
@@ -387,8 +427,10 @@ final class EditorCanvas: NSView {
             for (flag, edge, value) in moves where edges.contains(flag) {
                 result = EditorGeometry.movingEdge(edge, ofZone: original.id, to: value, in: result, minimum: minimum)
             }
-            // Locked zones that were resized stay locked, at their new width.
-            for index in result.indices where result[index].fixedWidth != nil {
+            // Locked zones that were resized stay locked, at their new width -- but
+            // only on a display where the lock is in effect. On a smaller one the
+            // zone is shown by proportion, and its size there says nothing about the lock.
+            for index in result.indices where result[index].fixedWidth != nil && locksApply(snapshot) {
                 if let before = snapshot.first(where: { $0.id == result[index].id }), before.width != result[index].width {
                     result[index].fixedWidth = points(result[index])
                 }
@@ -399,14 +441,17 @@ final class EditorCanvas: NSView {
             let guides = EditorGeometry.guides(for: zones, excluding: original.id)
             var x0 = original.x, x1 = original.x + original.width
             var y0 = original.y, y1 = original.y + original.height
-            let px = EditorGeometry.snap(Double(p.x), to: guides.x, threshold: thresholdX)
-            let py = EditorGeometry.snap(Double(p.y), to: guides.y, threshold: thresholdY)
+            let px = EditorGeometry.snap(
+                Double(p.x), to: guides.x, threshold: thresholdX, startingAt: edges.contains(.left) ? x0 : x1)
+            let py = EditorGeometry.snap(
+                Double(p.y), to: guides.y, threshold: thresholdY, startingAt: edges.contains(.top) ? y0 : y1)
             if edges.contains(.left) { x0 = min(px, x1 - minimum) }
             if edges.contains(.right) { x1 = max(px, x0 + minimum) }
             if edges.contains(.top) { y0 = min(py, y1 - minimum) }
             if edges.contains(.bottom) { y1 = max(py, y0 + minimum) }
-            var resized = Zone(id: original.id, x: x0, y: y0, width: x1 - x0, height: y1 - y0)
-            if original.fixedWidth != nil { resized.fixedWidth = points(resized) }  // a locked zone stays locked at its new width
+            var resized = Zone(
+                id: original.id, x: x0, y: y0, width: x1 - x0, height: y1 - y0, fixedWidth: original.fixedWidth)
+            if original.fixedWidth != nil, locksApply(zones) { resized.fixedWidth = points(resized) }
             replace(resized)
         }
         needsDisplay = true
@@ -417,6 +462,11 @@ final class EditorCanvas: NSView {
             zones.append(draft)
             selectedID = draft.id
         }
+        if case .move(let original, _) = drag, let target = swapTargetID {
+            zones = EditorGeometry.swappingPlaces(original.id, target, in: zones)
+            selectedID = original.id
+        }
+        swapTargetID = nil
         draft = nil
         drag = nil
         needsDisplay = true
@@ -462,7 +512,7 @@ final class EditorCanvas: NSView {
         for zone in zones.sorted(by: { $0.width * $0.height > $1.width * $1.height }) {
             ZoneDrawing.draw(
                 id: zone.id, in: viewRect(zone).insetBy(dx: 3, dy: 3), accent: accent,
-                emphasized: zone.id == selectedID, dimmedLabel: false, caption: caption(for: zone))
+                emphasized: zone.id == selectedID || zone.id == swapTargetID, dimmedLabel: false, caption: caption(for: zone))
         }
         if let draft, draft.width > 0, draft.height > 0 {
             ZoneDrawing.draw(
@@ -483,7 +533,11 @@ final class EditorCanvas: NSView {
 
     private func caption(for zone: Zone) -> String {
         let height = "\(Int((zone.height * 100).rounded()))%"
-        if let fixed = zone.fixedWidth { return "locked \(Int(fixed)) pt × \(height)" }
+        if let fixed = zone.fixedWidth {
+            return locksApply(zones)
+                ? "locked \(Int(fixed)) pt × \(height)"
+                : "\(Int((zone.width * 100).rounded()))% here, locked \(Int(fixed)) pt on wider displays × \(height)"
+        }
         return "\(Int((zone.width * 100).rounded()))% × \(height)"
     }
 }

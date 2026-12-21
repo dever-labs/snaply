@@ -3,9 +3,11 @@ import SnaplyCore
 
 /// The translucent zone preview shown while a window is being dragged.
 final class OverlayController {
+    /// Kept between drags: creating a window the size of a display is the
+    /// slowest part of showing the zones.
     private var windows: [String: OverlayWindow] = [:]
 
-    var isVisible: Bool { !windows.isEmpty }
+    private(set) var isVisible = false
 
     /// Shows (or updates) the zones on the given displays. `highlighted` are the
     /// zone ids the pointer currently selects on `activeScreenID`.
@@ -20,14 +22,24 @@ final class OverlayController {
                 zones: entry.zones,
                 origin: entry.screen.geometry.frame.origin,
                 highlighted: id == activeScreenID ? highlighted : [])
+            if window.frame != entry.screen.screen.frame { window.setFrame(entry.screen.screen.frame, display: false) }
             if !window.isVisible { window.orderFrontRegardless() }
         }
-        for id in stale { windows.removeValue(forKey: id)?.orderOut(nil) }
+        for id in stale { windows[id]?.orderOut(nil) }
+        isVisible = !screens.isEmpty
     }
 
     func hide() {
+        guard isVisible else { return }
+        windows.values.forEach { $0.orderOut(nil) }
+        isVisible = false
+    }
+
+    /// Displays changed: drop the cached windows, they are rebuilt on demand.
+    func reset() {
         windows.values.forEach { $0.orderOut(nil) }
         windows.removeAll()
+        isVisible = false
     }
 
     private func makeWindow(for screen: ResolvedScreen) -> OverlayWindow {

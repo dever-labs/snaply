@@ -90,7 +90,8 @@ Open the editor from the menu bar icon. It covers the display, so you edit zones
 | In the editor | Does |
 |---|---|
 | Drag on empty space | Draws a new zone |
-| Drag a zone | Moves it |
+| Drag a zone onto another | Swaps the two |
+| Drag a zone into free space | Moves it |
 | Drag an edge or corner | Resizes it — and every zone sharing that edge |
 | **Split ◫** / **Split ⊟** | Cuts the selected zone into left/right or top/bottom halves |
 | **1 – 9** | Renumbers the selected zone (swaps if the number is taken) |

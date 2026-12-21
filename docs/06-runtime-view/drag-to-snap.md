@@ -16,18 +16,18 @@ sequenceDiagram
 
     User->>Mon: mouse down
     Mon->>Drag: leftMouseDown
-    Drag->>Drag: new Gesture(downPoint)
-
-    User->>Mon: drag (first event)
-    Mon->>Drag: leftMouseDragged
-    Drag->>WS: windows containing downPoint
+    Drag->>WS: windows containing the pointer
     WS-->>Drag: candidates with their bounds
+    Drag->>Drag: new Gesture(downPoint, candidates)
 
-    loop while dragging, at most every 40 ms, until a move is seen
+    User->>Mon: drag
+    Mon->>Drag: leftMouseDragged
+
+    loop while dragging, at most once per frame (16 ms), until a move is seen
         Drag->>WS: current bounds
-        Note over Drag: origin changed and size same = this window is moving<br/>size changed = it is being resized, drop it
+        Note over Drag: origin changed and size same = this window is moving<br/>size changed = it is being resized, drop it<br/>pointer moved 24 pt and nothing followed = not a window drag, stop
     end
-    Drag->>Eng: windowLeftZone(...) (restore pre-snap size if it was snapped)
+    Drag-)Eng: windowLeftZone(...) queued: restore pre-snap size if it was snapped
 
     alt trigger key held
         Drag->>Eng: placedZones(on: each display) (once per gesture)
@@ -55,9 +55,11 @@ sequenceDiagram
 stateDiagram-v2
     [*] --> Idle
     Idle --> Armed: mouse down
-    Armed --> Tracking: first drag event, windows under pointer found
+    Armed --> Tracking: first drag event
     Armed --> Idle: mouse up
     Tracking --> Moving: a candidate's origin changed, size unchanged
+    Tracking --> Ignored: pointer moved 24 pt, no window followed
+    Ignored --> Idle: mouse up
     Tracking --> Idle: mouse up
     Moving --> ZonesShown: trigger key wanted
     ZonesShown --> Moving: trigger key no longer wanted
@@ -69,7 +71,9 @@ stateDiagram-v2
 
 ## Design points
 
-- **Sampling is skipped when it cannot matter.** Without the trigger key, and with no remembered (snapped) window under the pointer, a drag costs one window list query and nothing more. Text selection, scrolling and drawing in other apps are not sampled.
+- **Zones appear on the first frame of the move.** The windows under the pointer are noted at mouse-down, so the first drag event can already see that one moved (1 pt is enough). The overlay windows are kept between drags, because creating a display-sized window is the slow part, and restoring a snapped window's old size is queued until after the zones are on screen.
+- **Sampling is skipped when it cannot matter.** Every mouse press costs one window list query. After that, without the trigger key and with no remembered (snapped) window under the pointer, nothing more is asked.
+- **Other drags are given up on quickly.** A dragged window follows the pointer point for point. Once the pointer has travelled 24 pt and no candidate has moved, the gesture is some other drag (selecting text, a slider, drawing) and sampling stops for the rest of it.
 - **The trigger key can be pressed or released at any time during the drag.** Modifier changes arrive as `flagsChanged` events and run the same update.
 - **Several candidates, not one.** All normal windows under the mouse-down point are tracked, so an invisible helper window on top of the real one does not defeat detection.
 - **Resizes are ignored.** Dragging a window edge changes its size; such candidates are dropped.

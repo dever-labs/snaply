@@ -61,4 +61,4 @@ Exactly one, and only when the user chooses **Turn Off** in the macOS tiling pro
 
 ## Reviewing it yourself
 
-Search the sources for `AXUIElement`, `addGlobalMonitorForEvents`, `Process(` and `URLSession` (the last has no matches). The app target is about 1,500 lines.
+Search the sources for `AXUIElement`, `addGlobalMonitorForEvents`, `Process(` and `URLSession` (the last has no matches). The app target is about 2,100 lines.

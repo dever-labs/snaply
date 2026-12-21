@@ -30,4 +30,4 @@ flowchart LR
 
 ## Display changes
 
-`NSApplication.didChangeScreenParametersNotification` (display plugged or unplugged, resolution or arrangement changed, Dock moved) cancels any gesture in flight and closes the editor. Nothing else needs updating: zone frames are computed from `NSScreen` at the moment they are needed.
+`NSApplication.didChangeScreenParametersNotification` (display plugged or unplugged, resolution or arrangement changed, Dock moved) cancels any gesture in flight, drops the cached overlay windows, and reopens an open editor on its display with the work in progress (or offers to save it if that display is gone). Nothing else needs updating: zone frames are computed from `NSScreen` at the moment they are needed.

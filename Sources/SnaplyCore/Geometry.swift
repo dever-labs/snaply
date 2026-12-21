@@ -72,6 +72,13 @@ public enum Geometry {
     /// the layout falls back to its proportions.
     public static let fixedWidthLimit = 0.8
 
+    /// Whether locked widths take effect on a display this wide, or the layout
+    /// falls back to its proportions there.
+    public static func fixedWidthsApply(_ zones: [Zone], areaWidth: Double) -> Bool {
+        guard zones.contains(where: { $0.fixedWidth != nil }) else { return false }
+        return resolvingFixedWidths(zones, areaWidth: areaWidth, forceCheck: true) != nil
+    }
+
     /// Applies `Zone.fixedWidth` for a display whose usable width is `areaWidth`
     /// points, returning zones whose `x` and `width` are the fractions to use there.
     ///
@@ -81,7 +88,12 @@ public enum Geometry {
     /// would take more than `fixedWidthLimit` of the display (a laptop panel, a
     /// smaller monitor), nothing is changed and the plain fractions apply.
     public static func resolvingFixedWidths(_ zones: [Zone], areaWidth: Double) -> [Zone] {
-        guard areaWidth > 0, zones.contains(where: { $0.fixedWidth != nil }) else { return zones }
+        resolvingFixedWidths(zones, areaWidth: areaWidth, forceCheck: true) ?? zones
+    }
+
+    /// nil when the locked widths cannot be honoured on this display.
+    private static func resolvingFixedWidths(_ zones: [Zone], areaWidth: Double, forceCheck: Bool) -> [Zone]? {
+        guard areaWidth > 0, zones.contains(where: { $0.fixedWidth != nil }) else { return nil }
         let epsilon = 1e-6
         var edges: [Double] = []
         for edge in ([0, 1] + zones.flatMap { [$0.x, $0.x + $0.width] }).map({ min(max($0, 0), 1) }).sorted()
@@ -106,7 +118,7 @@ public enum Geometry {
 
         let fixedTotal = fixed.compactMap { $0 }.reduce(0, +)
         let flexible = (0..<count).filter { fixed[$0] == nil }.reduce(0.0) { $0 + edges[$1 + 1] - edges[$1] }
-        guard fixedTotal > 0, fixedTotal <= fixedWidthLimit, flexible > epsilon else { return zones }
+        guard fixedTotal > 0, fixedTotal <= fixedWidthLimit, flexible > epsilon else { return nil }
 
         let scale = (1 - fixedTotal) / flexible
         var mapped: [Double] = [0]
@@ -304,6 +316,24 @@ public enum EditorGeometry {
             }
             return copy
         }
+    }
+
+    /// Makes two zones trade places: each keeps its number and takes over the
+    /// other's rectangle. What dragging one zone onto another does in a tiled layout.
+    public static func swappingPlaces(_ first: Int, _ second: Int, in zones: [Zone]) -> [Zone] {
+        guard first != second, let a = zones.firstIndex(where: { $0.id == first }),
+            let b = zones.firstIndex(where: { $0.id == second })
+        else { return zones }
+        var result = zones
+        result[a].id = second
+        result[b].id = first
+        return result
+    }
+
+    /// Edge snapping that leaves an edge free near where it started, so a
+    /// drag does not stick to its own starting position.
+    public static func snap(_ value: Double, to guides: [Double], threshold: Double, startingAt start: Double) -> Double {
+        abs(value - start) <= threshold ? value : snap(value, to: guides, threshold: threshold)
     }
 
     public static func overlaps(_ a: Zone, _ b: Zone) -> Bool {

@@ -70,7 +70,12 @@ final class DragSnapController {
         case .leftMouseDown:
             overlay.hide()
             engine.cancelRechecks()
-            gesture = Gesture(downPoint: Screens.pointer)
+            // Note the windows under the pointer right away, so the very first
+            // drag event can already tell whether one of them has moved.
+            let point = Screens.pointer
+            var started = Gesture(downPoint: point)
+            started.candidates = WindowServer.onScreenWindows().filter { $0.bounds.contains(point) }
+            gesture = started
         case .leftMouseDragged, .flagsChanged:
             guard gesture != nil, event.type == .leftMouseDragged || gesture?.candidates != nil else { return }
             update(flags: event.modifierFlags)
@@ -109,7 +114,7 @@ final class DragSnapController {
             // held, or a snapped window may need its old size back.
             guard wanted || candidates.contains(where: { engine.isRemembered($0.id) }) else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            guard now - current.lastSample >= 0.04 else { return }
+            guard now - current.lastSample >= 0.016 else { return }
             current.lastSample = now
 
             let live = Dictionary(WindowServer.onScreenWindows().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -121,17 +126,30 @@ final class DragSnapController {
                     || abs(nowWindow.bounds.height - candidate.bounds.height) > 1
                 if sizeChanged { continue }  // being resized, not moved
                 let moved =
-                    abs(nowWindow.bounds.minX - candidate.bounds.minX) > 2
-                    || abs(nowWindow.bounds.minY - candidate.bounds.minY) > 2
+                    abs(nowWindow.bounds.minX - candidate.bounds.minX) >= 1
+                    || abs(nowWindow.bounds.minY - candidate.bounds.minY) >= 1
                 if moved, current.moving == nil {
                     current.moving = candidate
-                    engine.windowLeftZone(
-                        id: candidate.id, pid: candidate.pid, boundsAtDragStart: candidate.bounds,
-                        boundsNow: nowWindow.bounds)
+                    // Giving a snapped window its old size back talks to its app,
+                    // which may be slow to answer. Show the zones first.
+                    DispatchQueue.main.async { [engine] in
+                        engine.windowLeftZone(
+                            id: candidate.id, pid: candidate.pid, boundsAtDragStart: candidate.bounds,
+                            boundsNow: nowWindow.bounds)
+                    }
                 }
                 remaining.append(candidate)
             }
             current.candidates = remaining
+
+            // A dragged window follows the pointer point for point. If the pointer
+            // has travelled this far and no window came along, this is some other
+            // drag (selecting text, a slider, a canvas): stop looking.
+            if current.moving == nil {
+                let pointer = Screens.pointer
+                let travelled = hypot(pointer.x - current.downPoint.x, pointer.y - current.downPoint.y)
+                if travelled > 24 { current.candidates = [] }
+            }
         }
 
         guard current.moving != nil else { return }

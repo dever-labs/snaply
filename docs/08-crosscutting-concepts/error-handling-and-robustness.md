@@ -16,7 +16,8 @@ The reason Snaply exists is that similar tools end up in broken states. This is 
 | Overlay left on screen | Cannot persist: it is hidden on every mouse down, on mouse up, when the trigger key is released, when Snaply is disabled, and on display changes | `DragSnapController` |
 | Invisible helper window above the real one | All windows under the mouse-down point are candidates | `DragSnapController.update` |
 | User resizes instead of moves | Candidate dropped when its size changes | same |
-| Display plugged / unplugged mid-drag | Gesture cancelled, editor closed; next gesture recomputes everything | `AppDelegate.screensChanged` |
+| Display plugged / unplugged mid-drag | Gesture cancelled; next gesture recomputes everything | `AppDelegate.screensChanged` |
+| Display changes while the zone editor is open | Editor reopens with the unsaved zones; if its display is gone, asks whether to save them | `AppDelegate.screensChanged`, `ZoneEditor.detach` |
 | `config.json` invalid | Last good config stays active; file untouched; error shown. Before a later save replaces it, it is copied to `config.invalid-<timestamp>.json` | `ConfigStore.load`, `ConfigStore.backUpCurrentFile`, `AppDelegate.apply` |
 | `config.json` saved in place by an editor (no file replace) | Detected: the file itself is watched as well as its folder | `ConfigWatcher` |
 | Shortcut pressed right after a drag snap | Pending follow-up checks from the drag are dropped, so the window is not pulled back | `SnapEngine.snap` |

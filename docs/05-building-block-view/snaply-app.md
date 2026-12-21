@@ -10,7 +10,7 @@
 | `SnapEngine.swift` | `SnapEngine`, `SnapAction` | Resolves zones for a display, performs shortcut actions on the focused window, snaps a given window, remembers pre-snap sizes and restores them. |
 | `DragSnapController.swift` | `DragSnapController` | State machine for one mouse gesture: find candidates, detect a move, show and update the overlay, snap on release. |
 | `HotkeyManager.swift` | `HotkeyManager` | Registers ⟨modifiers⟩+1…9 and ⟨modifiers⟩+←/→ as Carbon hot keys and maps them to `SnapAction`. Reports combinations it could not claim. |
-| `Overlay.swift` | `OverlayController`, `OverlayWindow`, `OverlayView`, `ZoneDrawing` | One transparent, click-through, non-activating panel per display that draws zones and highlights the selected ones. |
+| `Overlay.swift` | `OverlayController`, `OverlayWindow`, `OverlayView`, `ZoneDrawing` | One transparent, click-through, non-activating panel per display that draws zones and highlights the selected ones. Panels are kept between drags and rebuilt when displays change. |
 | `ZoneEditor.swift` | `ZoneEditor`, `EditorWindow`, `EditorCanvas` | Full-screen editor over one display plus a floating tool panel. |
 | `SettingsView.swift` | `SettingsModel`, `SettingsView` | SwiftUI settings form. Edits go through `SettingsModel.onChange` to `AppDelegate.apply`. |
 | `PermissionView.swift` | `PermissionView`, `PermissionActions` | Explains the Accessibility grant; opens System Settings; resets a stale entry. |

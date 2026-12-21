@@ -82,7 +82,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func screensChanged() {
         drag.cancel()
-        editor?.close()
+        overlay.reset()
+        guard let editor else { return }
+
+        // Never throw away zones the user is in the middle of drawing.
+        let changed = editor.hasChanges
+        let draft = editor.detach()
+        let displayID = editor.displayID
+        self.editor = nil
+        if let screen = Screens.all().first(where: { $0.geometry.id == displayID }) {
+            edit(draft, on: screen)  // same display, new size or arrangement: carry on
+        } else if changed, !draft.zones.isEmpty {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Save your changes to “\(draft.name)”?"
+            alert.informativeText = "The display you were editing zones on was disconnected."
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Discard")
+            if alert.runModal() == .alertFirstButtonReturn { commit(draft.sanitized(), forDisplay: displayID) }
+        }
+    }
+
+    private func commit(_ layout: Layout, forDisplay displayID: String) {
+        var copy = config
+        if let index = copy.layouts.firstIndex(where: { $0.id == layout.id }) {
+            copy.layouts[index] = layout
+        } else {
+            copy.layouts.append(layout)
+        }
+        copy.displayLayouts[displayID] = layout.id
+        apply(copy, persist: true)
     }
 
     private func trustChanged() {
@@ -189,14 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.editor = nil
             guard let result else { return }
-            var copy = self.config
-            if let index = copy.layouts.firstIndex(where: { $0.id == result.id }) {
-                copy.layouts[index] = result
-            } else {
-                copy.layouts.append(result)
-            }
-            copy.displayLayouts[screen.geometry.id] = result.id
-            self.apply(copy, persist: true)
+            self.commit(result, forDisplay: screen.geometry.id)
         }
         self.editor = editor
         editor.show()

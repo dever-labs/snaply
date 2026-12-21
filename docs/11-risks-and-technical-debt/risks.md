@@ -2,7 +2,7 @@
 
 | # | Risk | Likelihood | Impact | Mitigation / status |
 |---|---|---|---|---|
-| R1 | **Not yet exercised end to end.** The core is unit tested and the app builds, launches and writes its config, but dragging and shortcuts against real windows need the Accessibility grant, which has to be given by a person. | — | High until done | Run the [manual checklist](../08-crosscutting-concepts/testing.md) before the first release. |
+| R1 | **Only informally exercised end to end.** The core is unit tested; drag snapping has been confirmed working in real use on one Mac (one 5120 × 1440 display). The full manual checklist — multiple displays, the apps listed there, shortcuts after a drag, the editor — has not been run. | — | Medium until done | Run the [manual checklist](../08-crosscutting-concepts/testing.md) before the first release. |
 | R2 | **Ad-hoc signed releases lose the Accessibility grant on every update.** | Certain without a certificate | High (bad first impression, the exact problem Snaply targets) | Configure `CSC_LINK`. *Reset Entry* button as fallback. [ADR-006](../09-architecture-decisions/adr-006-signing-and-distribution.md). |
 | R3 | **Repository is private**, so Homebrew cannot download releases. | Certain while private | Blocks distribution | Make the repo public before the first release. |
 | R4 | **macOS changes** to Accessibility, window list or TCC behaviour in a future version. | Medium over years | Medium–high | Public APIs only; all OS contact is in `Platform.swift`. |

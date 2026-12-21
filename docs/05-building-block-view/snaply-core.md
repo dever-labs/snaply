@@ -26,7 +26,8 @@ Pure logic. Everything here is deterministic and unit tested.
 | `Geometry.neighbour(of:in:step:)` | Target for next / previous zone, wrapping. |
 | `Geometry.origin(forActualSize:target:within:)` | Where to put a window that refused the requested size. |
 | `EditorGeometry.guides / snap / split` | Edge snapping and splitting in the zone editor. |
-| `EditorGeometry.movingEdge / overlaps / clipped` | Tiled editing: move a shared divider with every zone attached to it; keep drawn and moved zones off each other. |
+| `EditorGeometry.movingEdge / overlaps / clipped / swappingPlaces` | Tiled editing: move a shared divider with every zone attached to it; keep drawn and moved zones off each other; trade two zones' places. |
+| `Geometry.fixedWidthsApply(_:areaWidth:)` | Whether locked widths are in effect on a display of that width. |
 
 `ScreenGeometry` (id, name, frame, visibleFrame) is the core's view of a display.
 

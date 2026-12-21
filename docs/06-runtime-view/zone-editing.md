@@ -13,7 +13,8 @@ The editor is a borderless window covering that display, so zones are drawn at t
 | Action | How |
 |---|---|
 | Draw a zone | Drag on empty space |
-| Move a zone | Drag inside it |
+| Swap two zones | Drag one onto the other; they trade places and keep their numbers |
+| Move a zone | Drag it into free space |
 | Resize a zone | Drag an edge or corner (10 pt grip). Zones sharing that edge resize with it |
 | Let zones overlap | Tick **Allow overlapping zones** |
 | Split a zone in two | Select it, **Split ◫** (left/right) or **Split ⊟** (top/bottom) |
@@ -34,9 +35,18 @@ A layout is treated as tiles that sit side by side:
 - Only zones actually touching the dragged stretch are affected; an unrelated divider that happens to sit on the same line elsewhere stays put.
 - The drag stops where any affected zone would become smaller than 4 % of the display.
 - An edge with nothing attached (next to empty space) moves alone and stops at the next zone.
-- **Drawing** a new zone is clipped around existing ones; **moving** a zone only works into free space.
+- **Drawing** a new zone is clipped around existing ones. **Dragging a zone onto another** highlights it and swaps the two on release; dragging into free space moves it.
+- An edge does not stick to the position it started from, so small adjustments are smooth; snapping to other guides starts 10 pt away.
 
-Implemented by `EditorGeometry.movingEdge`, `clipped` and `overlaps`.
+Implemented by `EditorGeometry.movingEdge`, `clipped`, `overlaps`, `swappingPlaces` and `snap(…startingAt:)`.
+
+## Locked widths while editing
+
+On a display wide enough for the locks, resizing a locked zone updates its locked width. On a display where the locks are not in effect (the zones are shown by proportion there, and the caption says so), resizing changes only the proportions and leaves the locked width alone.
+
+## If the display changes while editing
+
+Work in progress is never dropped silently. If the display is still there (resolution or arrangement changed, Dock moved) the editor reopens on it with the zones as they were. If the display was disconnected and there are unsaved changes, Snaply asks whether to save them.
 
 ## Overlapping zones (opt-in)
 

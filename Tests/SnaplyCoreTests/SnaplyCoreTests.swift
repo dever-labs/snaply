@@ -160,6 +160,12 @@ final class FixedWidthTests: XCTestCase {
         XCTAssertEqual(Geometry.resolvingFixedWidths(zones, areaWidth: 1920), zones)  // 1720 > 80 % of 1920
     }
 
+    func testFixedWidthsApplyOnlyWhereTheyFit() {
+        XCTAssertTrue(Geometry.fixedWidthsApply(zones, areaWidth: 3440))
+        XCTAssertFalse(Geometry.fixedWidthsApply(zones, areaWidth: 1512))
+        XCTAssertFalse(Geometry.fixedWidthsApply(Templates.ultrawide().zones, areaWidth: 3440))
+    }
+
     func testNoFixedZonesIsUntouched() {
         let plain = Templates.ultrawide().zones
         XCTAssertEqual(Geometry.resolvingFixedWidths(plain, areaWidth: 3440), plain)
@@ -265,6 +271,25 @@ final class TilingTests: XCTestCase {
         XCTAssertEqual(clipped, Zone(id: 2, x: 0.1, y: 0.1, width: 0.4, height: 0.5))
         XCTAssertNil(EditorGeometry.clipped(drawn, anchoredAt: CGPoint(x: 0.7, y: 0.3), avoiding: existing))
         XCTAssertEqual(EditorGeometry.clipped(drawn, anchoredAt: CGPoint(x: 0.1, y: 0.1), avoiding: []), drawn)
+    }
+
+    func testSwappingPlacesKeepsNumbersAndTradesRectangles() {
+        let swapped = EditorGeometry.swappingPlaces(1, 3, in: zones)
+        XCTAssertEqual(swapped.first { $0.id == 1 }?.rect, zones[2].rect)
+        XCTAssertEqual(swapped.first { $0.id == 3 }?.rect, zones[0].rect)
+        XCTAssertEqual(swapped.first { $0.id == 2 }, zones[1])
+        coversEverythingWithoutOverlap(swapped)
+        XCTAssertEqual(EditorGeometry.swappingPlaces(1, 1, in: zones), zones)
+        XCTAssertEqual(EditorGeometry.swappingPlaces(1, 9, in: zones), zones)
+    }
+
+    func testSnapDoesNotStickToWhereTheDragStarted() {
+        let guides = [0.0, 0.5, 1.0]
+        // Just off the start: free, even though 0.5 is a guide.
+        XCTAssertEqual(EditorGeometry.snap(0.505, to: guides, threshold: 0.01, startingAt: 0.5), 0.505)
+        // Away from the start: normal snapping to other guides.
+        XCTAssertEqual(EditorGeometry.snap(0.995, to: guides, threshold: 0.01, startingAt: 0.5), 1.0)
+        XCTAssertEqual(EditorGeometry.snap(0.7, to: guides, threshold: 0.01, startingAt: 0.5), 0.7)
     }
 
     func testAllowOverlapIsStoredAndDefaultsOff() throws {
