@@ -56,7 +56,7 @@ Exactly one, and only when the user chooses **Turn Off** in the macOS tiling pro
 ## Known weaknesses
 
 - Without a Developer ID and notarization, Gatekeeper is bypassed by the cask removing the quarantine flag. Trust then rests on GitHub, the tap and the checksum.
-- `TAP_GITHUB_TOKEN` can push to the tap; scope it to that single repository.
+- No long-lived GitHub token is stored. Release Please and the cask update each mint a one-hour token of the org's `dever-labs-release` GitHub App, scoped to the one repository they write (`snaply`, `homebrew-tap`). The App's key never leaves OpenBao; the workflow only asks OpenBao to sign, and OpenBao only accepts that request from these workflow files (and, for the tap, only from the `release-publish` environment on `v*` tags).
 - Not sandboxed (unavoidable for this kind of tool).
 
 ## Reviewing it yourself

@@ -5,13 +5,15 @@
 # universal app, signs it, uploads Snaply-<version>.zip to the release and
 # points the Homebrew cask in dever-labs/homebrew-tap at it.
 #
-# Secrets (all optional except TAP_GITHUB_TOKEN):
+# No token secrets: the tap is written with a short-lived dever-labs-release
+# App token minted through OpenBao (see the publish-cask job).
+#
+# Secrets (all optional):
 #   CSC_LINK, CSC_KEY_PASSWORD   base64 .p12 signing certificate and its password.
 #                                Without them the build is ad-hoc signed, and
 #                                users must re-grant Accessibility after every update.
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
 #                                Notarization; needs a Developer ID certificate above.
-#   TAP_GITHUB_TOKEN             Token with push access to dever-labs/homebrew-tap.
 
 name: Release
 
@@ -33,9 +35,13 @@ jobs:
       id-token: write
     env:
       TAG: ${{ github.event.release.tag_name }}
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Test
         run: swift test
@@ -103,15 +109,65 @@ jobs:
         with:
           subject-path: dist/*.zip
 
+      - name: Checksum
+        id: checksum
+        run: echo "sha256=$(shasum -a 256 "dist/Snaply-${TAG#v}.zip" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+  # The cask lives in another repo, which GITHUB_TOKEN can't write. Mint a 1h
+  # dever-labs-release App token scoped to just the tap, the same way
+  # release-please.yml does: OpenBao holds the App key sign-only, so no PAT or
+  # PEM is stored in GitHub.
+  # OpenBao role: homelab clusters/minas-tirith/configs/openbao/auth/
+  # jwt-role.cd-publish-snaply.json (pinned to this workflow on v* tags and to
+  # the release-publish environment, so only this job can mint the token).
+  publish-cask:
+    name: Update Homebrew cask
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-publish
+    permissions:
+      contents: read
+      id-token: write # OpenBao login
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      SHA256: ${{ needs.build.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to OpenBao
+        uses: hashicorp/vault-action@892a26828f195e65540a40b4768ae4571f51ebfc # v4
+        with:
+          url: https://vault.dever.dk
+          method: jwt
+          role: cd-publish-snaply
+          path: jwt
+          exportToken: true
+          secrets: |
+            dever/data/shared/ci/github-release-app app_id | RELEASE_APP_ID
+
+      - name: Generate tap App token
+        id: app-token
+        env:
+          VAULT_ADDR: https://vault.dever.dk
+          APP_ID: ${{ env.RELEASE_APP_ID }}
+          OWNER: dever-labs
+          REPOSITORIES: homebrew-tap
+          TRANSIT_KEY: github-release-app
+        run: python3 scripts/gh-app-token.py
+
       - name: Update Homebrew cask
         env:
-          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           VERSION="${TAG#v}"
-          SHA="$(shasum -a 256 "dist/Snaply-${VERSION}.zip" | awk '{print $1}')"
+          if [ -z "$SHA256" ]; then echo "No checksum from the build job" >&2; exit 1; fi
           git clone "https://x-access-token:${GH_TOKEN}@github.com/dever-labs/homebrew-tap.git" tap
           mkdir -p tap/Casks
-          scripts/generate-cask.sh "$VERSION" "$SHA" > tap/Casks/snaply.rb
+          scripts/generate-cask.sh "$VERSION" "$SHA256" > tap/Casks/snaply.rb
           cd tap
           # List Snaply in the tap's README the first time it is published.
           if ! grep -q 'Casks/snaply.rb' README.md; then
@@ -121,6 +177,7 @@ jobs:
               awk -v n="$LAST" -v row="$ROW" '{print} NR==n {print row}' README.md > README.tmp && mv README.tmp README.md
             fi
           fi
+          if git diff --quiet && [ -z "$(git status --porcelain)" ]; then echo "Cask already up to date."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Casks/snaply.rb README.md
