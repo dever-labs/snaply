@@ -42,7 +42,7 @@ Start with [how it works](docs/how-it-works.md); it covers the modules and the d
 - **Add tests** for anything in `SnaplyCore`
 - **For changes to the app target,** say what you tried by hand; the [manual checklist](docs/development.md#manual-test-checklist) lists the cases worth covering
 - **Update the docs** in `docs/` when behaviour, configuration or architecture changes
-- **Keep commits clean** — squash fixups before asking for review
+- **Give the PR a Conventional Commit title** — PRs are squash-merged, so the title becomes the commit
 
 ### Design principles to keep
 

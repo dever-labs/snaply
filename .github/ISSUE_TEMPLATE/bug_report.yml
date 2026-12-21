@@ -1,0 +1,91 @@
+name: Bug Report
+description: Something isn't working as expected
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug report. Window behaviour often depends on the app and the displays involved, so those details matter.
+
+  - type: input
+    id: version
+    attributes:
+      label: Snaply version
+      description: Shown at the top of the menu bar menu.
+      placeholder: "e.g. 0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "e.g. 15.5"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is affected?
+      options:
+        - Snapping by dragging
+        - Snapping by shortcut
+        - Zone editor
+        - Configuration file
+        - Accessibility permission
+        - Multiple displays
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: app
+    attributes:
+      label: Which app's window was involved?
+      placeholder: "e.g. Safari, VS Code, Terminal — or 'all'"
+    validations:
+      required: false
+
+  - type: input
+    id: displays
+    attributes:
+      label: Displays
+      description: How many, and their resolutions.
+      placeholder: "e.g. one 5120 × 1440, plus the laptop panel"
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Hold ⇧ and drag a window
+        2. Release over zone 2
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: config.json (if the problem concerns a particular layout)
+      description: Menu bar icon → Reveal Config File.
+      render: json
+    validations:
+      required: false
