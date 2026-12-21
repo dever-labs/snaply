@@ -12,7 +12,7 @@ Snaply exists because similar tools end up in broken states. Five ideas keep it 
 
 **3. Shortcuts through the system.** Carbon hot keys: macOS matches the registered combinations and tells Snaply. Snaply never sees ordinary typing, the key is consumed so the focused app does not also get it, and no permission is needed.
 
-**4. Pure core, thin shell.** Every decision — where a zone lands in points, which zone the pointer selects, what to do with a window that refuses its size, how to repair a config file — is a pure function in `SnaplyCore`, with unit tests. The app target only translates between macOS and those functions.
+**4. Pure core, thin shell.** Every decision — where a zone lands in points, which zone the pointer selects, what to do with a window that refuses its size, how to repair a config file — is a pure function in `SnaplyCore`, with unit tests. The app code only translates between macOS and those functions, and is checked by end-to-end tests that drive a real window on each supported macOS version.
 
 **5. No long-lived derived state, and fail soft.** Screens and zone frames are recomputed from `NSScreen` and the config each time they are needed, so nothing can go stale when displays change or the Dock moves. The only state kept across gestures is the pre-snap size of snapped windows. When something is wrong (bad config, missing permission, a shortcut owned by another app) Snaply keeps working with what it has and says why.
 
@@ -52,6 +52,7 @@ flowchart TB
 | `Sources/Snaply/HotkeyManager.swift` | Registers the shortcuts, reports the ones another app owns. |
 | `Sources/Snaply/Overlay.swift`, `ZoneEditor.swift` | The zone overlay during a drag; the full-screen editor. |
 | `Sources/Snaply/AppDelegate.swift` | Composition root. Holds the one authoritative `Config`; `apply(_:persist:)` is the only place it changes. |
+| `Sources/SnaplyMain` | The executable: one line that starts the app. The app code is a library (`SnaplyApp`, in `Sources/Snaply`) so tests can load it. |
 
 The rule: if it can be written without importing AppKit, it belongs in `SnaplyCore` and gets a test.
 
