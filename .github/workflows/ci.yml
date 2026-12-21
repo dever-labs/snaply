@@ -21,8 +21,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Unit tests only. The tests that drive real windows run in macos-compat.yml.
       - name: Test
-        run: swift test
+        run: swift test --filter SnaplyCoreTests
 
       - name: Build app bundle
         run: scripts/build-app.sh

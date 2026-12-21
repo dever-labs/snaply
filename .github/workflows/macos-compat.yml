@@ -1,0 +1,172 @@
+# macOS compatibility
+#
+# Runs the end-to-end tests (Tests/SnaplyAppTests) against real windows on every
+# macOS version GitHub offers a runner for. Those runners have Accessibility
+# granted, which is what makes this possible.
+#
+# - On pull requests and pushes it guards changes to the app.
+# - Weekly it guards against macOS itself: runner images are updated every week,
+#   so a macOS update that changes something Snaply relies on fails this run,
+#   and the run opens (or updates) an issue naming the failing checks.
+# - Weekly it also looks for a new macOS runner to add to the list below.
+
+name: macOS compatibility
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-compat-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  # Keep in step with the matrix below; the new-runner check compares against it.
+  KNOWN_RUNNERS: "macos-15 macos-26"
+
+jobs:
+  e2e:
+    name: End-to-end · ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: macOS and Swift version
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      # SNAPLY_E2E=required: a missing permission fails the run instead of skipping the tests.
+      - name: End-to-end tests
+        env:
+          SNAPLY_E2E: required
+        run: |
+          set -o pipefail
+          swift test --skip-build --filter SnaplyAppTests 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+
+      - name: Collect what failed
+        if: failure()
+        env:
+          RUNNER_NAME_LABEL: ${{ matrix.os }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          {
+            echo "### ${RUNNER_NAME_LABEL} (macOS $(sw_vers -productVersion))"
+            echo
+            echo '```'
+            if [ -f "$RUNNER_TEMP/e2e.log" ]; then
+              grep -E "error: -\[|error:" "$RUNNER_TEMP/e2e.log" | sed -E 's|^.*/Tests/|Tests/|' | cut -c1-600 | head -40
+            else
+              echo "The tests did not start (build failure?)."
+            fi
+            echo '```'
+          } > "$RUNNER_TEMP/report/${RUNNER_NAME_LABEL}.md"
+          screencapture -x "$RUNNER_TEMP/report/${RUNNER_NAME_LABEL}-screen.png" || true
+          cp "$RUNNER_TEMP/e2e.log" "$RUNNER_TEMP/report/${RUNNER_NAME_LABEL}.log" 2>/dev/null || true
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report-${{ matrix.os }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Only for the weekly run: nobody is watching it, so it has to speak up.
+  report:
+    name: Report to an issue
+    needs: e2e
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.e2e.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: "macOS compatibility: end-to-end tests are failing"
+    steps:
+      - name: Download reports
+        if: needs.e2e.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-report-*
+          path: reports
+          merge-multiple: true
+
+      - name: Open or update the issue
+        run: |
+          gh label create macos-compat --color d93f0b --description "Found by the macOS compatibility run" 2>/dev/null || true
+          existing="$(gh issue list --state open --label macos-compat --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')"
+
+          if [ "$RESULT" = "failure" ]; then
+            {
+              echo "The scheduled end-to-end run failed. These tests drive real windows, so a failure with no"
+              echo "code change usually means a macOS update changed something Snaply relies on."
+              echo
+              echo "Run: $RUN_URL (logs and a screenshot are attached to the run as artifacts)"
+              echo
+              cat reports/*.md 2>/dev/null || echo "No per-runner report was produced; see the run."
+              echo
+              echo "Where to look: \`Tests/SnaplyAppTests/PlatformContractTests.swift\` names the macOS"
+              echo "assumption behind each check; \`docs/development.md\` explains how to run the suite locally."
+            } > body.md
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body-file body.md
+            else
+              gh issue create --title "$TITLE" --label macos-compat --body-file body.md
+            fi
+          elif [ "$RESULT" = "success" ] && [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "The end-to-end tests pass again on every runner: $RUN_URL. Close this issue if nothing is left to do."
+          fi
+
+  new-runner:
+    name: Look for a new macOS runner
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Compare with GitHub's list of runner images
+        run: |
+          available="$(curl -fsSL https://raw.githubusercontent.com/actions/runner-images/main/README.md \
+            | grep -oE '`macos-[0-9]+`' | tr -d '`' | sort -u)"
+          if [ -z "$available" ]; then echo "Could not read the runner list; nothing to compare."; exit 0; fi
+          newest_known="$(echo "$KNOWN_RUNNERS" | tr ' ' '\n' | sed 's/macos-//' | sort -n | tail -1)"
+          for label in $available; do
+            version="${label#macos-}"
+            if [ "$version" -gt "$newest_known" ]; then
+              title="macOS compatibility: add the $label runner"
+              gh label create macos-compat --color d93f0b --description "Found by the macOS compatibility run" 2>/dev/null || true
+              if [ -z "$(gh issue list --state all --label macos-compat --search "in:title \"$title\"" --json number --jq '.[0].number // empty')" ]; then
+                gh issue create --title "$title" --label macos-compat --body "GitHub now offers a \`$label\` runner. Add it to the matrix and to \`KNOWN_RUNNERS\` in \`.github/workflows/macos-compat.yml\`, and see whether the end-to-end tests pass on it."
+              fi
+            fi
+          done

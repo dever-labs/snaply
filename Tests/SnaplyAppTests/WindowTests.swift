@@ -1,0 +1,164 @@
+import AppKit
+import XCTest
+
+@testable import SnaplyApp
+import SnaplyCore
+
+/// Snaply against a real window in another process.
+final class WindowTests: XCTestCase {
+    var target: TestWindow!
+    var engine: SnapEngine!
+    var screen: ScreenGeometry!
+    var zones: [PlacedZone] = []
+
+    override func setUpWithError() throws {
+        try E2E.checkPreconditions()
+        Accessibility.configureTimeout()
+        engine = SnapEngine()
+        // Two columns on every display, whatever its shape, so the tests know what to expect.
+        var config = Config()
+        let primary = try XCTUnwrap(Screens.all().first, "No display.")
+        config.displayLayouts = Dictionary(uniqueKeysWithValues: Screens.all().map { ($0.geometry.id, Templates.twoColumnsID) })
+        engine.config = config
+        screen = primary.geometry
+        zones = engine.placedZones(on: screen).sorted { $0.id < $1.id }
+        XCTAssertEqual(zones.count, 2)
+        target = try TestWindow()
+    }
+
+    override func tearDown() {
+        target?.close()
+        target = nil
+    }
+
+    private var home: CGRect {
+        CGRect(x: screen.visibleFrame.minX + 60, y: screen.visibleFrame.minY + 60, width: 420, height: 320)
+    }
+
+    // MARK: Reading and setting a frame
+
+    func testFrameCanBeSetAndReadBack() throws {
+        let wanted = CGRect(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 50, width: 460, height: 340)
+        let result = try XCTUnwrap(target.window.setFrame(wanted, within: screen.visibleFrame))
+        assertFrame(result, equals: wanted, tolerance: 1, "setFrame returned")
+        assertFrame(target.frame, equals: wanted, tolerance: 1, "Accessibility reports")
+    }
+
+    func testWindowServerAgreesWithAccessibility() throws {
+        target.window.setFrame(home, within: screen.visibleFrame)
+        XCTAssertTrue(
+            E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, self.home, tolerance: 2) } ?? false },
+            "Window server bounds \(String(describing: target.serverWindow?.bounds)) differ from the frame set through Accessibility \(home).")
+        // The mapping drag snapping depends on: server window -> Accessibility window.
+        let server = try XCTUnwrap(target.serverWindow)
+        let found = try XCTUnwrap(AXWindow.find(pid: server.pid, matching: server.bounds))
+        assertFrame(found.frame ?? .null, equals: home, tolerance: 2)
+        XCTAssertEqual(WindowServer.windowID(pid: target.pid, frame: home), server.id)
+    }
+
+    // MARK: Snapping
+
+    func testSnappingPutsTheWindowExactlyInEachZone() {
+        for zone in zones {
+            let current = target.frame
+            engine.snap(target.window, from: current, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
+            assertFrame(target.frame, equals: zone.frame, tolerance: 1, "zone \(zone.id):")
+        }
+    }
+
+    func testShortcutActionsMoveTheFocusedWindow() {
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        XCTAssertTrue(engine.perform(.zone(2)))
+        assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "zone 2:")
+        XCTAssertTrue(engine.perform(.next))
+        assertFrame(target.frame, equals: zones[0].frame, tolerance: 1, "next wraps to zone 1:")
+        XCTAssertTrue(engine.perform(.previous))
+        assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "previous wraps to zone 2:")
+        XCTAssertFalse(engine.perform(.zone(7)), "There is no zone 7.")
+        assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "unchanged:")
+    }
+
+    func testWindowThatRefusesTheSizeStaysOnScreenAndAnchored() throws {
+        target.close()
+        let zone = zones[1]
+        let minimum = CGSize(width: zone.frame.width + 160, height: 300)
+        target = try TestWindow(minimumSize: minimum)
+        engine.snap(target.window, from: target.frame, to: zone.frame, on: screen, windowID: nil, recheck: false)
+        let frame = target.frame
+        XCTAssertGreaterThanOrEqual(frame.width, minimum.width - 1, "The window should have refused to get this narrow.")
+        XCTAssertLessThanOrEqual(frame.maxX, screen.visibleFrame.maxX + 1, "Pushed off the right edge: \(frame)")
+        XCTAssertGreaterThanOrEqual(frame.minX, screen.visibleFrame.minX - 1)
+        XCTAssertEqual(frame.minY, zone.frame.minY, accuracy: 1)
+    }
+
+    // MARK: Dragging
+
+    private func titleBar(of frame: CGRect) -> CGPoint {
+        CGPoint(x: frame.midX, y: frame.minY + 12)
+    }
+
+    func testShiftDragShowsZonesAndSnapsOnRelease() {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        drag.config = engine.config
+        drag.start()
+        defer { drag.stop() }
+        XCTAssertTrue(drag.isRunning, "Event monitors could not be installed.")
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        let zone = zones[1]
+        var zonesWereShown = false
+        Input.drag(
+            from: titleBar(of: target.frame), to: CGPoint(x: zone.frame.midX, y: zone.frame.midY), flags: .maskShift,
+            beforeRelease: { zonesWereShown = overlay.isVisible })
+        XCTAssertTrue(zonesWereShown, "Zones were not showing during a Shift-drag: the move was not detected.")
+        XCTAssertTrue(
+            E2E.wait(3) { Geometry.approximatelyEqual(self.target.frame, zone.frame, tolerance: 2) },
+            "After the drop the window is at \(target.frame), not in zone 2 \(zone.frame) (macOS \(E2E.osVersion)).")
+        // Still there after the follow-up checks have run.
+        E2E.pump(1.3)
+        assertFrame(target.frame, equals: zone.frame, tolerance: 2, "after rechecks:")
+        XCTAssertFalse(overlay.isVisible, "The overlay stayed on screen.")
+    }
+
+    func testDragWithoutTheTriggerKeyOnlyMovesTheWindow() {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        drag.config = engine.config
+        drag.start()
+        defer { drag.stop() }
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        let start = titleBar(of: target.frame)
+        let end = CGPoint(x: start.x + 150, y: start.y + 90)
+        var zonesWereShown = false
+        Input.drag(from: start, to: end, beforeRelease: { zonesWereShown = overlay.isVisible })
+        E2E.pump(0.5)
+        XCTAssertFalse(zonesWereShown, "Zones appeared without the trigger key.")
+        assertFrame(target.frame, equals: home.offsetBy(dx: 150, dy: 90), tolerance: 3, "plain drag:")
+    }
+
+    func testDraggingASnappedWindowAwayRestoresItsSize() {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        drag.config = engine.config
+        drag.start()
+        defer { drag.stop() }
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, self.home, tolerance: 2) } ?? false }
+        let zone = zones[0]
+        engine.snap(target.window, from: home, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
+        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, zone.frame, tolerance: 2) } ?? false }
+        target.activate()
+
+        let start = titleBar(of: target.frame)
+        Input.drag(from: start, to: CGPoint(x: start.x + 120, y: start.y + 100))
+        XCTAssertTrue(
+            E2E.wait(3) { abs(self.target.frame.width - self.home.width) <= 2 && abs(self.target.frame.height - self.home.height) <= 2 },
+            "Size after dragging out of the zone is \(target.frame.size), expected the original \(home.size).")
+    }
+}
