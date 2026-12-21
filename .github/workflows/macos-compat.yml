@@ -51,13 +51,6 @@ jobs:
           sw_vers
           swift --version
 
-      # PROOF ONLY: break "next zone" on one runner so the failure path runs.
-      - name: Plant a bug
-        if: matrix.os == 'macos-15'
-        run: |
-          sed -i '' 's/in: placed, step: 1)/in: placed, step: -1)/' Sources/Snaply/SnapEngine.swift
-          git diff --stat
-
       - name: Build
         run: swift build --build-tests
 
@@ -102,7 +95,7 @@ jobs:
   report:
     name: Report to an issue
     needs: e2e
-    if: always()
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -125,7 +118,6 @@ jobs:
 
       - name: Open or update the issue
         run: |
-          gh() { case "$1 $2" in "issue create"|"issue comment"|"label create") echo "DRY RUN: gh $*"; if [ "$1" = issue ]; then echo "----- body"; cat body.md 2>/dev/null; echo "-----"; fi;; *) command gh "$@";; esac; }
           gh label create macos-compat --color d93f0b --description "Found by the macOS compatibility run" 2>/dev/null || true
           existing="$(gh issue list --state open --label macos-compat --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')"
 
@@ -152,6 +144,7 @@ jobs:
 
   new-runner:
     name: Look for a new macOS runner
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -163,11 +156,8 @@ jobs:
     steps:
       - name: Compare with GitHub's list of runner images
         run: |
-          gh() { case "$1 $2" in "issue create"|"issue comment"|"label create") echo "DRY RUN: gh $*"; if [ "$1" = issue ]; then echo "----- body"; cat body.md 2>/dev/null; echo "-----"; fi;; *) command gh "$@";; esac; }
-          KNOWN_RUNNERS="macos-15"   # PROOF ONLY: pretend macos-26 is new
           available="$(curl -fsSL https://raw.githubusercontent.com/actions/runner-images/main/README.md \
             | grep -oE '`macos-[0-9]+`' | tr -d '`' | sort -u)"
-          echo "available: $(echo $available)"
           if [ -z "$available" ]; then echo "Could not read the runner list; nothing to compare."; exit 0; fi
           newest_known="$(echo "$KNOWN_RUNNERS" | tr ' ' '\n' | sed 's/macos-//' | sort -n | tail -1)"
           for label in $available; do
