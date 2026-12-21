@@ -15,14 +15,14 @@ final class WindowTests: XCTestCase {
         try E2E.checkPreconditions()
         Accessibility.configureTimeout()
         engine = SnapEngine()
-        // Two columns on every display, whatever its shape, so the tests know what to expect.
+        // Three columns on every display, whatever its shape, so the tests know what to expect.
         var config = Config()
         let primary = try XCTUnwrap(Screens.all().first, "No display.")
-        config.displayLayouts = Dictionary(uniqueKeysWithValues: Screens.all().map { ($0.geometry.id, Templates.twoColumnsID) })
+        config.displayLayouts = Dictionary(uniqueKeysWithValues: Screens.all().map { ($0.geometry.id, Templates.threeColumnsID) })
         engine.config = config
         screen = primary.geometry
         zones = engine.placedZones(on: screen).sorted { $0.id < $1.id }
-        XCTAssertEqual(zones.count, 2)
+        XCTAssertEqual(zones.count, 3)
         target = try TestWindow()
     }
 
@@ -72,9 +72,13 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(engine.perform(.zone(2)))
         assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "zone 2:")
         XCTAssertTrue(engine.perform(.next))
+        assertFrame(target.frame, equals: zones[2].frame, tolerance: 1, "next goes to zone 3:")
+        XCTAssertTrue(engine.perform(.next))
         assertFrame(target.frame, equals: zones[0].frame, tolerance: 1, "next wraps to zone 1:")
         XCTAssertTrue(engine.perform(.previous))
-        assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "previous wraps to zone 2:")
+        assertFrame(target.frame, equals: zones[2].frame, tolerance: 1, "previous wraps to zone 3:")
+        XCTAssertTrue(engine.perform(.previous))
+        assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "previous goes to zone 2:")
         XCTAssertFalse(engine.perform(.zone(7)), "There is no zone 7.")
         assertFrame(target.frame, equals: zones[1].frame, tolerance: 1, "unchanged:")
     }
@@ -150,13 +154,18 @@ final class WindowTests: XCTestCase {
 
         target.window.setFrame(home, within: screen.visibleFrame)
         E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, self.home, tolerance: 2) } ?? false }
-        let zone = zones[0]
+        // Zone to zone: the size to restore is the one from before the first snap.
+        var zone = zones[0]
         engine.snap(target.window, from: home, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
+        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, zone.frame, tolerance: 2) } ?? false }
+        let first = target.frame
+        zone = zones[2]
+        engine.snap(target.window, from: first, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
         E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, zone.frame, tolerance: 2) } ?? false }
         target.activate()
 
         let start = titleBar(of: target.frame)
-        Input.drag(from: start, to: CGPoint(x: start.x + 120, y: start.y + 100))
+        Input.drag(from: start, to: CGPoint(x: start.x - 120, y: start.y + 100))
         XCTAssertTrue(
             E2E.wait(3) { abs(self.target.frame.width - self.home.width) <= 2 && abs(self.target.frame.height - self.home.height) <= 2 },
             "Size after dragging out of the zone is \(target.frame.size), expected the original \(home.size).")
