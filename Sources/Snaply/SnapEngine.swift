@@ -32,8 +32,6 @@ final class SnapEngine {
         let id: CGWindowID
         let window: AXWindow
         let size: CGSize
-        var lastOrigin: CGPoint
-        var lastAttempt: TimeInterval
     }
 
     private var pendingRestore: PendingRestore?
@@ -124,47 +122,29 @@ final class SnapEngine {
             let window = AXWindow.find(pid: pid, matching: boundsNow)
         else { return }
         window.setSize(remembered.originalSize)
-        print("RESTORE first: boundsNow \(boundsNow) ax after \(String(describing: window.frame))")
-        // macOS clips a resize at the edge of the display. A window leaving a
-        // zone on the right or bottom edge cannot grow back where it is, so
-        // keep trying while the drag makes room.
+        // macOS clips a resize at the edge of the display, so a window leaving
+        // a zone on the right or bottom edge cannot grow back where it is.
+        // Finish the job when it is dropped.
         if let now = window.frame, !SnapEngine.sameSize(now.size, remembered.originalSize) {
-            pendingRestore = PendingRestore(
-                id: id, window: window, size: remembered.originalSize, lastOrigin: now.origin,
-                lastAttempt: ProcessInfo.processInfo.systemUptime)
+            pendingRestore = PendingRestore(id: id, window: window, size: remembered.originalSize)
         }
     }
 
-    /// Tries again to give a dragged window its old size. Called while the
-    /// drag goes on, and one last time (`final`) when the button comes up.
-    func continueRestore(final: Bool = false) {
-        guard var pending = pendingRestore else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        guard final || now - pending.lastAttempt >= 0.1 else { return }
-        guard let frame = pending.window.frame else {
-            print("RESTORE read failed final=\(final)")
-            abandonRestore()
-            return
-        }
-        if !SnapEngine.sameSize(frame.size, pending.size), final || frame.origin != pending.lastOrigin {
-            pending.window.setSize(pending.size)
-        }
-        print("RESTORE retry final=\(final): ax before \(frame) after \(String(describing: pending.window.frame)) server \(String(describing: WindowServer.onScreenWindows().first { $0.id == pending.id }?.bounds))")
-        pending.lastOrigin = frame.origin
-        pending.lastAttempt = now
-        pendingRestore = pending
-        guard final else { return }
-
-        // While it is being dragged, an app can be behind on where its window
-        // is, and clips the resize against the old position. Look again once
-        // it has caught up, unless the user has started something new.
+    /// The drag ended outside a zone: give the window the rest of its old
+    /// size, now that it is where the user wants it.
+    ///
+    /// Not while it is being dragged. During a drag an app is behind on where
+    /// its window is, and a resize puts the window back at that older
+    /// position, so repeated attempts pull it away from the pointer.
+    func finishRestore() {
+        guard pendingRestore != nil else { return }
         restoreGeneration += 1
         let generation = restoreGeneration
-        let delays = [0.15, 0.5]
+        // Twice: right after the drop the app may still be catching up.
+        let delays = [0.05, 0.3]
         for delay in delays {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { print("RESTORE late: gone"); return }
-                print("RESTORE late \(delay): ax \(String(describing: pending.window.frame)) server \(String(describing: WindowServer.onScreenWindows().first { $0.id == pending.id }?.bounds))")
+                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { return }
                 if let frame = pending.window.frame, !SnapEngine.sameSize(frame.size, pending.size) {
                     pending.window.setSize(pending.size)
                 }

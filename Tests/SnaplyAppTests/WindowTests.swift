@@ -198,7 +198,7 @@ final class WindowTests: XCTestCase {
         defer { drag.stop() }
 
         // macOS clips a resize at the display edge, so the window cannot grow
-        // back where it is; it has to once the drag has made room.
+        // back where it is; it has to once it has been dropped where there is room.
         snapThrough([zones[2]])
         XCTAssertLessThan(screen.visibleFrame.maxX - target.frame.minX, home.width, "The original width must not fit here for this test to mean anything.")
         let start = titleBar(of: target.frame)

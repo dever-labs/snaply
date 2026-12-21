@@ -154,7 +154,6 @@ final class DragSnapController {
         }
 
         guard current.moving != nil else { return }
-        engine.continueRestore()
         guard wanted else {
             current.selection = nil
             overlay.hide()
@@ -182,9 +181,8 @@ final class DragSnapController {
     private func finish() {
         var snapped = false
         defer {
-            // Not dropped into a zone: last chance to give the window its old size.
-            print("RESTORE finish snapped=\(snapped)")
-            if !snapped { engine.continueRestore(final: true) }
+            // Not dropped into a zone: the window may still be owed its old size.
+            if !snapped { engine.finishRestore() }
             cancel()
         }
         guard let current = gesture, overlay.isVisible, let moving = current.moving,

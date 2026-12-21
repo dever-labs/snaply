@@ -48,7 +48,7 @@ MUTANTS = [
     ("turning off macOS tiling turns it on", P + "SystemTiling.swift",
      "CFPreferencesSetAppValue(trigger.key as CFString, kCFBooleanFalse, domain)", "CFPreferencesSetAppValue(trigger.key as CFString, kCFBooleanTrue, domain)"),
     ("edge restore is never retried", P + "SnapEngine.swift",
-     "        guard var pending = pendingRestore else { return }", "        guard var pending = pendingRestore, pending.id == 0 else { return }"),
+     "        guard pendingRestore != nil else { return }", "        guard pendingRestore != nil, restoreGeneration < 0 else { return }"),
     ("original size forgotten when dropped into a zone before it fitted", P + "SnapEngine.swift",
      "            if let pending = pendingRestore, pending.id == id {", "            if let pending = pendingRestore, pending.id == id, pending.id == 0 {"),
     ("refused size: window left hanging off the display", "Sources/SnaplyCore/Geometry.swift",
