@@ -37,6 +37,7 @@ final class SnapEngine {
     }
 
     private var pendingRestore: PendingRestore?
+    private var restoreGeneration = 0
 
     func placedZones(on screen: ScreenGeometry) -> [PlacedZone] {
         let layout = config.layout(forDisplay: screen.id, aspectRatio: screen.aspectRatio)
@@ -139,19 +140,37 @@ final class SnapEngine {
         guard var pending = pendingRestore else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard final || now - pending.lastAttempt >= 0.1 else { return }
-        pendingRestore = nil
-        guard let frame = pending.window.frame, !SnapEngine.sameSize(frame.size, pending.size) else { return }
-        if final || frame.origin != pending.lastOrigin {
-            pending.window.setSize(pending.size)
-            if let after = pending.window.frame, SnapEngine.sameSize(after.size, pending.size) { return }
+        guard let frame = pending.window.frame else {
+            abandonRestore()
+            return
         }
-        guard !final else { return }
+        if !SnapEngine.sameSize(frame.size, pending.size), final || frame.origin != pending.lastOrigin {
+            pending.window.setSize(pending.size)
+        }
         pending.lastOrigin = frame.origin
         pending.lastAttempt = now
         pendingRestore = pending
+        guard final else { return }
+
+        // While it is being dragged, an app can be behind on where its window
+        // is, and clips the resize against the old position. Look again once
+        // it has caught up, unless the user has started something new.
+        restoreGeneration += 1
+        let generation = restoreGeneration
+        let delays = [0.15, 0.5]
+        for delay in delays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { return }
+                if let frame = pending.window.frame, !SnapEngine.sameSize(frame.size, pending.size) {
+                    pending.window.setSize(pending.size)
+                }
+                if delay == delays.last { self.pendingRestore = nil }
+            }
+        }
     }
 
     func abandonRestore() {
+        restoreGeneration += 1
         pendingRestore = nil
     }
 
