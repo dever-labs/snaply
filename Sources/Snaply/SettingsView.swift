@@ -6,10 +6,12 @@ final class SettingsModel: ObservableObject {
     @Published var launchAtLogin = false
     @Published var hotkeyProblem: String?
     @Published var configProblem: String?
+    @Published var systemEdgeTilingOn = false
 
     /// Called with the edited config; the app delegate saves and applies it.
     var onChange: ((Config) -> Void)?
     var onLaunchAtLoginChange: ((Bool) -> Void)?
+    var onDisableSystemTiling: (() -> Void)?
 
     func binding<Value>(_ keyPath: WritableKeyPath<Config, Value>) -> Binding<Value> {
         Binding(
@@ -65,6 +67,23 @@ struct SettingsView: View {
                 }
                 Toggle("Show zones on all displays", isOn: model.binding(\.showOverlayOnAllDisplays))
                 Toggle("Restore a window's size when it is dragged out of a zone", isOn: model.binding(\.restoreSizeOnUnsnap))
+            }
+
+            if model.systemEdgeTilingOn {
+                Section("macOS Window Tiling") {
+                    Label(
+                        "macOS also tiles windows that are dragged to a screen edge or the menu bar. When a zone touches that edge, the two can compete on release.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
+                    HStack {
+                        Text("Snaply puts the window back, but turning the macOS feature off avoids the flicker. You can turn it on again in System Settings → Desktop & Dock.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Turn Off") { model.onDisableSystemTiling?() }
+                    }
+                }
             }
 
             Section("Keyboard Shortcuts") {

@@ -14,6 +14,7 @@
 | `ZoneEditor.swift` | `ZoneEditor`, `EditorWindow`, `EditorCanvas` | Full-screen editor over one display plus a floating tool panel. |
 | `SettingsView.swift` | `SettingsModel`, `SettingsView` | SwiftUI settings form. Edits go through `SettingsModel.onChange` to `AppDelegate.apply`. |
 | `PermissionView.swift` | `PermissionView`, `PermissionActions` | Explains the Accessibility grant; opens System Settings; resets a stale entry. |
+| `SystemTiling.swift` | `SystemTiling` | Reads and, on request, switches off macOS' edge-drag tiling preference. |
 | `Aliases.swift` | — | Makes `Layout` mean `SnaplyCore.Layout` (SwiftUI has a type of the same name). |
 
 ## Ownership and data flow

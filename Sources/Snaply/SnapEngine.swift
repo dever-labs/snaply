@@ -16,6 +16,14 @@ final class SnapEngine {
         var snappedFrame: CGRect
     }
 
+    /// Bumped whenever a new mouse gesture starts, so follow-up checks from an
+    /// earlier snap never fight a window the user has picked up again.
+    private var recheckGeneration = 0
+
+    func cancelRechecks() {
+        recheckGeneration += 1
+    }
+
     /// Pre-snap sizes, keyed by window server id.
     private var memory: [CGWindowID: Memory] = [:]
 
@@ -49,9 +57,11 @@ final class SnapEngine {
         return true
     }
 
-    /// - Parameter recheck: after a drag, some apps place the window one last
-    ///   time when the mouse button comes up, undoing the snap. Look again
-    ///   shortly after and put it back if that happened.
+    /// - Parameter recheck: after a drag, something else may place the window
+    ///   once more when the mouse button comes up and undo the snap: the app
+    ///   itself, or macOS' own edge tiling, which animates the window into a
+    ///   half or quarter of the screen over roughly half a second. Look again
+    ///   a few times and put the window back if that happened.
     func snap(
         _ window: AXWindow, from current: CGRect, to target: CGRect, on screen: ScreenGeometry,
         windowID: CGWindowID?, recheck: Bool
@@ -67,11 +77,17 @@ final class SnapEngine {
             pruneMemory()
         }
         guard recheck else { return }
-        for delay in [0.08, 0.3] {
+        recheckGeneration += 1
+        let generation = recheckGeneration
+        var expected = result
+        for delay in [0.08, 0.3, 0.6, 1.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let now = window.frame, !Geometry.approximatelyEqual(now, result, tolerance: 2) else { return }
-                if let again = window.setFrame(target, within: screen.visibleFrame), let id = windowID {
-                    self?.memory[id]?.snappedFrame = again
+                guard let self, self.recheckGeneration == generation,
+                    let now = window.frame, !Geometry.approximatelyEqual(now, expected, tolerance: 2)
+                else { return }
+                if let again = window.setFrame(target, within: screen.visibleFrame) {
+                    expected = again
+                    if let id = windowID { self.memory[id]?.snappedFrame = again }
                 }
             }
         }

@@ -39,6 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkeys.onAction = { [weak self] in self?.perform($0) }
         settingsModel.onChange = { [weak self] in self?.apply($0, persist: true) }
         settingsModel.onLaunchAtLoginChange = { [weak self] in self?.setLaunchAtLogin($0) }
+        settingsModel.onDisableSystemTiling = { [weak self] in
+            SystemTiling.disableEdgeDrag()
+            self?.settingsModel.systemEdgeTilingOn = SystemTiling.edgeDragEnabled
+        }
 
         switch store.load() {
         case .missing(let fresh):
@@ -231,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showSettings() {
         settingsModel.launchAtLogin = SMAppService.mainApp.status == .enabled
+        settingsModel.systemEdgeTilingOn = SystemTiling.edgeDragEnabled
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: settingsModel)))
             window.title = "Snaply Settings"

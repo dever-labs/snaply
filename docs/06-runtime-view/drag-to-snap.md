@@ -43,7 +43,7 @@ sequenceDiagram
         Drag->>AX: find(pid, matching bounds)
         Drag->>Eng: snap(window, to: union of selected zones, recheck: true)
         Eng->>AX: setFrame
-        Eng-->>Eng: after 80 ms and 300 ms: still there? if not, set again
+        Eng-->>Eng: after 80, 300, 600, 1000 ms: still there? if not, set again
     end
     Drag->>Ov: hide()
     Drag->>Drag: gesture = nil
@@ -75,4 +75,5 @@ stateDiagram-v2
 - **Resizes are ignored.** Dragging a window edge changes its size; such candidates are dropped.
 - **Which zone is selected** is `Geometry.zones(at:in:spanThreshold:)`: the smallest zone under the pointer plus any zone within `max(gap/2 + 4, 12)` points, which is what makes dropping on a border span both neighbours.
 - **The recheck after release** exists because some apps (custom title bars, Electron) position their window one final time when the button comes up, which would undo the snap.
+- **macOS has its own tiling.** Since macOS 15, dragging a window to a screen edge (or the menu bar) makes the system tile it on release, and holding ⌥ while dragging shows the system's tiling preview. Snaply only observes events and cannot suppress that, so when a zone touches a screen edge both react to the same drop. Snaply re-applies its frame after the system animation (checks up to 1 s after release). To avoid the visible back-and-forth, turn the macOS feature off: Settings shows a notice with a **Turn Off** button while it is on (equivalent to System Settings → Desktop & Dock → *Drag windows to screen edges to tile* and *Drag windows to menu bar to fill screen*). Do not pick ⌥ as the trigger key while *Hold ⌥ key while dragging windows to tile* is on.
 - **Cancel paths:** release the trigger key before letting go, or drop outside every zone. A display change during a drag cancels the gesture.

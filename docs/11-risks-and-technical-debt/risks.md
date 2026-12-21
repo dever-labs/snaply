@@ -7,7 +7,7 @@
 | R3 | **Repository is private**, so Homebrew cannot download releases. | Certain while private | Blocks distribution | Make the repo public before the first release. |
 | R4 | **macOS changes** to Accessibility, window list or TCC behaviour in a future version. | Medium over years | Medium–high | Public APIs only; all OS contact is in `Platform.swift`. |
 | R5 | **Apps that fight back**: windows that re-apply their own frame repeatedly, or report frames inconsistently. | Low–medium | Low (that app snaps badly) | Two rechecks after drag; size-refusal handling. Add per-app notes as they are found. |
-| R6 | **Trigger key conflicts** with app-specific Shift-drag behaviour or macOS' own Option-drag tiling. | Low | Low | Trigger key is configurable. |
+| R6 | **macOS' built-in tiling competes on the same drop** (edge drag, Option-drag). Observed in first use. | High with default macOS settings | Medium (flicker; window briefly tiled by the system) | Snap is re-applied for up to 1 s; Settings offers to turn the macOS feature off. Not yet confirmed on a real drag after the fix. |
 | R7 | **Carbon hot key API is legacy.** | Low near term | Medium | Still what current tools rely on; isolated in `HotkeyManager`. |
 | R8 | **Restoring size mid-drag** can leave the pointer outside a window that became narrower. | Medium | Cosmetic | Setting to turn it off. |
 | R9 | **Homebrew tightening rules** for casks that strip quarantine in third-party taps. | Low–medium | Medium | Developer ID + notarization removes the need. |

@@ -69,6 +69,7 @@ final class DragSnapController {
         switch event.type {
         case .leftMouseDown:
             overlay.hide()
+            engine.cancelRechecks()
             gesture = Gesture(downPoint: Screens.pointer)
         case .leftMouseDragged, .flagsChanged:
             guard gesture != nil, event.type == .leftMouseDragged || gesture?.candidates != nil else { return }

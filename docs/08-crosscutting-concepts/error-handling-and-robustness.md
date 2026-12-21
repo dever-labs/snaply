@@ -5,7 +5,8 @@ The reason Snaply exists is that similar tools end up in broken states. This is 
 | Situation | Behaviour | Where |
 |---|---|---|
 | Target app is busy or hung | AX calls give up after 0.5 s (process-wide timeout). The snap is skipped; nothing is left half-done that a retry would not fix. Drag detection is unaffected because it does not call the app. | `Accessibility.configureTimeout` |
-| App positions its window again after mouse-up | Frame is checked 80 ms and 300 ms later and re-applied if it drifted | `SnapEngine.snap(recheck:)` |
+| App positions its window again after mouse-up | Frame is checked 80, 300, 600 and 1000 ms later and re-applied if it drifted. A new mouse press cancels pending checks | `SnapEngine.snap(recheck:)` |
+| **macOS' own edge tiling** fires on the same drop (window dragged to a screen edge or the menu bar) | Same re-application wins the window back after the system's animation. Settings shows a notice with a **Turn Off** button for the macOS feature | `SnapEngine`, `SystemTiling`, `SettingsView` |
 | Window has a minimum size larger than the zone | Kept anchored to the zone, shifted to stay on screen | `Geometry.origin(forActualSize:…)` |
 | Window is smaller than asked (fixed size, terminal cell rounding) | Centred in the zone | same |
 | Chromium / Electron app with enhanced UI on | Flag switched off for the move, then restored | `AXWindow.setFrame` |
