@@ -1,0 +1,166 @@
+import CoreGraphics
+import XCTest
+
+@testable import SnaplyCore
+
+/// Boundary cases that a deliberate-mistake run showed the other tests missed.
+final class EdgeCaseTests: XCTestCase {
+    private func placed(_ id: Int, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> PlacedZone {
+        PlacedZone(id: id, frame: CGRect(x: x, y: y, width: w, height: h))
+    }
+
+    // MARK: Which zone a window is in
+
+    func testWindowMatchesTheZoneItSitsIn() {
+        let zones = [placed(1, 0, 0, 500, 800), placed(2, 500, 0, 500, 800)]
+        XCTAssertEqual(Geometry.zone(matching: CGRect(x: 500, y: 0, width: 500, height: 800), in: zones)?.id, 2)
+        // Apps round their size: a few points off still counts.
+        XCTAssertEqual(Geometry.zone(matching: CGRect(x: 4, y: 0, width: 490, height: 795), in: zones)?.id, 1)
+        XCTAssertNil(Geometry.zone(matching: CGRect(x: 250, y: 100, width: 500, height: 400), in: zones))
+    }
+
+    func testToleranceIsInclusiveAndAppliesToEachSide() {
+        let zones = [placed(1, 0, 0, 500, 800)]
+        XCTAssertNotNil(Geometry.zone(matching: CGRect(x: 0, y: 0, width: 476, height: 776), in: zones, tolerance: 24))
+        XCTAssertNil(Geometry.zone(matching: CGRect(x: 0, y: 0, width: 475, height: 800), in: zones, tolerance: 24))
+        XCTAssertNil(Geometry.zone(matching: CGRect(x: 0, y: 0, width: 500, height: 775), in: zones, tolerance: 24))
+        XCTAssertNil(Geometry.zone(matching: CGRect(x: 25, y: 0, width: 500, height: 800), in: zones, tolerance: 24))
+        XCTAssertNil(Geometry.zone(matching: CGRect(x: 0, y: 25, width: 500, height: 800), in: zones, tolerance: 24))
+    }
+
+    func testClosestOfSeveralMatchingZonesWins() {
+        // Two nearly identical zones (allowed when overlap is on): the better fit wins.
+        let zones = [placed(1, 0, 0, 500, 800), placed(2, 10, 10, 500, 800)]
+        XCTAssertEqual(Geometry.zone(matching: CGRect(x: 9, y: 9, width: 500, height: 800), in: zones)?.id, 2)
+        XCTAssertEqual(Geometry.zone(matching: CGRect(x: 1, y: 1, width: 500, height: 800), in: zones)?.id, 1)
+    }
+
+    // MARK: Nearest display
+
+    func testPointOutsideEveryDisplayGoesToTheNearestOne() {
+        let left = ScreenGeometry(id: "L", name: "L", frame: CGRect(x: 0, y: 0, width: 1000, height: 800), visibleFrame: .zero)
+        let right = ScreenGeometry(id: "R", name: "R", frame: CGRect(x: 1000, y: 200, width: 1000, height: 800), visibleFrame: .zero)
+        let screens = [left, right]
+        // Above the right display, in the corner the arrangement leaves empty.
+        XCTAssertEqual(Geometry.screen(at: CGPoint(x: 1500, y: 150), in: screens)?.id, "R")
+        // Below the left display.
+        XCTAssertEqual(Geometry.screen(at: CGPoint(x: 300, y: 900), in: screens)?.id, "L")
+        // Far left of everything, and far right.
+        XCTAssertEqual(Geometry.screen(at: CGPoint(x: -400, y: 400), in: screens)?.id, "L")
+        XCTAssertEqual(Geometry.screen(at: CGPoint(x: 2600, y: 400), in: screens)?.id, "R")
+        // Diagonally off a corner: distance uses both axes.
+        XCTAssertEqual(Geometry.screen(at: CGPoint(x: 990, y: 1100), in: screens)?.id, "R")
+    }
+
+    // MARK: Drawing a zone next to existing ones
+
+    private let existing = [Zone(id: 1, x: 0.4, y: 0.4, width: 0.2, height: 0.2)]
+
+    private func drawn(from a: (Double, Double), to b: (Double, Double)) -> Zone? {
+        let rect = Zone(id: 9, x: min(a.0, b.0), y: min(a.1, b.1), width: abs(b.0 - a.0), height: abs(b.1 - a.1))
+        return EditorGeometry.clipped(rect, anchoredAt: CGPoint(x: a.0, y: a.1), avoiding: existing)
+    }
+
+    private func assertZone(_ zone: Zone?, _ x: Double, _ y: Double, _ w: Double, _ h: Double, line: UInt = #line) {
+        guard let zone else { return XCTFail("no zone", line: line) }
+        XCTAssertEqual(zone.x, x, accuracy: 1e-9, line: line)
+        XCTAssertEqual(zone.y, y, accuracy: 1e-9, line: line)
+        XCTAssertEqual(zone.width, w, accuracy: 1e-9, line: line)
+        XCTAssertEqual(zone.height, h, accuracy: 1e-9, line: line)
+    }
+
+    func testDrawingTowardsAZoneStopsAtItsNearEdge() {
+        // From the left, dragging right across the zone: stops at its left edge.
+        assertZone(drawn(from: (0.1, 0.45), to: (0.9, 0.55)), 0.1, 0.45, 0.3, 0.1)
+        // From the right, dragging left: stops at its right edge and keeps the far side.
+        assertZone(drawn(from: (0.9, 0.45), to: (0.1, 0.55)), 0.6, 0.45, 0.3, 0.1)
+        // From above, dragging down.
+        assertZone(drawn(from: (0.45, 0.1), to: (0.55, 0.9)), 0.45, 0.1, 0.1, 0.3)
+        // From below, dragging up.
+        assertZone(drawn(from: (0.45, 0.9), to: (0.55, 0.1)), 0.45, 0.6, 0.1, 0.3)
+    }
+
+    func testDrawingKeepsTheLargerRemainder() {
+        // Starting at the top-left corner and covering the zone: cutting at its top
+        // edge keeps 0.9 x 0.4, cutting at its left edge only 0.4 x 0.7.
+        assertZone(drawn(from: (0, 0), to: (0.9, 0.7)), 0, 0, 0.9, 0.4)
+        // And the other way round when the drawn rectangle is tall.
+        assertZone(drawn(from: (0, 0), to: (0.7, 0.9)), 0, 0, 0.4, 0.9)
+    }
+
+    func testDrawingFromInsideAZoneGivesNothing() {
+        XCTAssertNil(drawn(from: (0.5, 0.5), to: (0.9, 0.9)))
+    }
+
+    func testDrawingClearOfEveryZoneIsUntouched() {
+        assertZone(drawn(from: (0.05, 0.05), to: (0.3, 0.3)), 0.05, 0.05, 0.25, 0.25)
+        // Touching an edge is not overlapping.
+        assertZone(drawn(from: (0.1, 0.4), to: (0.4, 0.6)), 0.1, 0.4, 0.3, 0.2)
+    }
+
+    // MARK: Dragging an edge towards a zone that is not attached to it
+
+    func testFreeEdgeStopsAtTheNextZone() {
+        // Zone 1 on the left with empty space, then zone 2 further right.
+        let zones = [
+            Zone(id: 1, x: 0, y: 0, width: 0.3, height: 1),
+            Zone(id: 2, x: 0.6, y: 0, width: 0.4, height: 1),
+        ]
+        let grown = EditorGeometry.movingEdge(.right, ofZone: 1, to: 0.9, in: zones, minimum: 0.04)
+        XCTAssertEqual(grown[0].width, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(grown[1], zones[1])
+
+        let shrunk = EditorGeometry.movingEdge(.left, ofZone: 2, to: 0.1, in: zones, minimum: 0.04)
+        XCTAssertEqual(shrunk[1].x, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(shrunk[1].width, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(shrunk[0], zones[0])
+    }
+
+    func testZoneBesideThePathDoesNotBlock() {
+        // Zone 2 is to the right but lower down: it is not in zone 1's way.
+        let zones = [
+            Zone(id: 1, x: 0, y: 0, width: 0.3, height: 0.5),
+            Zone(id: 2, x: 0.6, y: 0.5, width: 0.4, height: 0.5),
+        ]
+        let grown = EditorGeometry.movingEdge(.right, ofZone: 1, to: 0.9, in: zones, minimum: 0.04)
+        XCTAssertEqual(grown[0].width, 0.9, accuracy: 1e-9)
+    }
+
+    func testSmallestLinkedZoneLimitsTheDivider() {
+        // Two zones end at the divider; the narrow one decides how far left it can go.
+        let zones = [
+            Zone(id: 1, x: 0, y: 0, width: 0.5, height: 0.5),
+            Zone(id: 2, x: 0.3, y: 0.5, width: 0.2, height: 0.5),
+            Zone(id: 3, x: 0.5, y: 0, width: 0.5, height: 1),
+        ]
+        let moved = EditorGeometry.movingEdge(.left, ofZone: 3, to: 0.1, in: zones, minimum: 0.04)
+        XCTAssertEqual(moved[2].x, 0.34, accuracy: 1e-9)
+        XCTAssertEqual(moved[1].width, 0.04, accuracy: 1e-9)
+        XCTAssertEqual(moved[0].width, 0.34, accuracy: 1e-9)
+    }
+
+    // MARK: Zone validation
+
+    func testZoneFillingTheDisplayExactlyIsKeptAsWritten() {
+        let third = Zone(id: 1, x: 2.0 / 3, y: 0, width: 1.0 / 3, height: 1)
+        XCTAssertEqual(third.sanitized(), third)
+    }
+
+    func testZoneStickingOutIsClamped() {
+        let zone = Zone(id: 1, x: 0.8, y: 0.9, width: 0.5, height: 0.5).sanitized()
+        XCTAssertEqual(zone?.x ?? 0, 0.8, accuracy: 1e-9)
+        XCTAssertEqual(zone?.width ?? 0, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(zone?.y ?? 0, 0.9, accuracy: 1e-9)
+        XCTAssertEqual(zone?.height ?? 0, 0.1, accuracy: 1e-9)
+    }
+
+    func testSmallestAcceptedZoneAndJustBelow() {
+        let limit = Zone.minimumSize / 2
+        XCTAssertNotNil(Zone(id: 1, x: 0, y: 0, width: limit, height: limit).sanitized())
+        XCTAssertNil(Zone(id: 1, x: 0, y: 0, width: limit * 0.9, height: 0.5).sanitized())
+        XCTAssertNil(Zone(id: 1, x: 0, y: 0, width: 0.5, height: limit * 0.9).sanitized())
+        // Clamping can make a zone too small as well: only a sliver is on the display.
+        XCTAssertNil(Zone(id: 1, x: 0.99, y: 0, width: 0.5, height: 0.5).sanitized())
+        XCTAssertNotNil(Zone(id: 1, x: 1 - limit, y: 0, width: 0.5, height: 0.5).sanitized())
+    }
+}
