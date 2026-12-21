@@ -1,0 +1,407 @@
+import AppKit
+import ServiceManagement
+import SnaplyCore
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let store = ConfigStore(url: ConfigStore.defaultURL)
+    private var config = Config()
+    private var configProblem: String?
+
+    private let engine = SnapEngine()
+    private let overlay = OverlayController()
+    private lazy var drag = DragSnapController(engine: engine, overlay: overlay)
+    private let hotkeys = HotkeyManager()
+    private var registeredHotkeys: [ModifierKey]?
+    private let settingsModel = SettingsModel()
+
+    private var statusItem: NSStatusItem!
+    private var settingsWindow: NSWindow?
+    private var permissionWindow: NSWindow?
+    private var editor: ZoneEditor?
+
+    private var trusted = false
+    private var trustTimer: Timer?
+    private var watcher: DispatchSourceFileSystemObject?
+    private var reloadWork: DispatchWorkItem?
+
+    // MARK: Lifecycle
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Accessibility.configureTimeout()
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Snaply")
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+
+        hotkeys.onAction = { [weak self] in self?.perform($0) }
+        settingsModel.onChange = { [weak self] in self?.apply($0, persist: true) }
+        settingsModel.onLaunchAtLoginChange = { [weak self] in self?.setLaunchAtLogin($0) }
+
+        switch store.load() {
+        case .missing(let fresh):
+            apply(fresh, persist: true)  // write the defaults so there is a file to edit
+        case .loaded(let loaded):
+            apply(loaded, persist: false)
+        case .invalid(let message):
+            configProblem = message
+            apply(Config(), persist: false)
+        }
+        watchConfigFile()
+
+        trusted = Accessibility.isTrusted
+        trustChanged()
+        if !trusted { showPermissionWindow() }
+        trustTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = Accessibility.isTrusted
+            if now != self.trusted {
+                self.trusted = now
+                self.trustChanged()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification,
+            object: nil)
+    }
+
+    /// Opening the app again while it runs (Finder, Spotlight) shows Settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        trusted ? showSettings() : showPermissionWindow()
+        return false
+    }
+
+    @objc private func screensChanged() {
+        drag.cancel()
+        editor?.close()
+    }
+
+    private func trustChanged() {
+        if trusted {
+            drag.start()
+            permissionWindow?.close()
+            permissionWindow = nil
+        } else {
+            drag.stop()
+        }
+        updateStatusIcon()
+    }
+
+    private func updateStatusIcon() {
+        statusItem.button?.appearsDisabled = !trusted || !config.enabled
+        statusItem.button?.toolTip =
+            !trusted ? "Snaply — needs Accessibility access" : (config.enabled ? "Snaply" : "Snaply — paused")
+    }
+
+    // MARK: Config
+
+    private func apply(_ new: Config, persist: Bool) {
+        let clean = new.sanitized()
+        config = clean
+        engine.config = clean
+        drag.config = clean
+        if !clean.enabled { drag.cancel() }
+
+        let wanted: [ModifierKey]? = clean.enabled && clean.hotkeysEnabled ? clean.hotkeyModifiers : nil
+        if wanted != registeredHotkeys {
+            registeredHotkeys = wanted
+            if let wanted {
+                settingsModel.hotkeyProblem = hotkeys.register(modifiers: wanted)
+            } else {
+                hotkeys.unregisterAll()
+                settingsModel.hotkeyProblem = nil
+            }
+        }
+
+        if persist {
+            do {
+                try store.save(clean)
+                configProblem = nil
+            } catch {
+                configProblem = "Could not save settings: \(error.localizedDescription)"
+            }
+        }
+        settingsModel.config = clean
+        settingsModel.configProblem = configProblem
+        if statusItem != nil { updateStatusIcon() }
+    }
+
+    /// Picks up edits made to config.json by hand. Editors replace the file
+    /// rather than write into it, so the folder is what gets watched.
+    private func watchConfigFile() {
+        let folder = store.url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let descriptor = open(folder.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.reloadWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.reloadFromDisk() }
+            self.reloadWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        watcher = source
+    }
+
+    private func reloadFromDisk() {
+        switch store.load() {
+        case .loaded(let loaded):
+            guard loaded != config || configProblem != nil else { return }
+            configProblem = nil
+            apply(loaded, persist: false)
+        case .invalid(let message):
+            configProblem = "config.json: \(message)"
+            settingsModel.configProblem = configProblem
+        case .missing:
+            break
+        }
+    }
+
+    // MARK: Actions
+
+    private func perform(_ action: SnapAction) {
+        guard config.enabled else { return }
+        guard trusted else { return showPermissionWindow() }
+        engine.perform(action)
+    }
+
+    private func setLayout(_ layoutID: String, forDisplay displayID: String) {
+        var copy = config
+        copy.displayLayouts[displayID] = layoutID
+        apply(copy, persist: true)
+    }
+
+    private func edit(_ layout: Layout, on screen: ResolvedScreen) {
+        editor?.close()
+        drag.cancel()
+        let editor = ZoneEditor(screen: screen, layout: layout) { [weak self] result in
+            guard let self else { return }
+            self.editor = nil
+            guard let result else { return }
+            var copy = self.config
+            if let index = copy.layouts.firstIndex(where: { $0.id == result.id }) {
+                copy.layouts[index] = result
+            } else {
+                copy.layouts.append(result)
+            }
+            copy.displayLayouts[screen.geometry.id] = result.id
+            self.apply(copy, persist: true)
+        }
+        self.editor = editor
+        editor.show()
+    }
+
+    private func deleteLayout(_ layout: Layout) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Delete the layout “\(layout.name)”?"
+        alert.informativeText = "Displays using it go back to a default layout."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        var copy = config
+        copy.layouts.removeAll { $0.id == layout.id }
+        apply(copy, persist: true)
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Could not change Launch at Login"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+        settingsModel.launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    // MARK: Windows
+
+    private func showSettings() {
+        settingsModel.launchAtLogin = SMAppService.mainApp.status == .enabled
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: settingsModel)))
+            window.title = "Snaply Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func showPermissionWindow() {
+        if permissionWindow == nil {
+            let view = PermissionView(
+                openSettings: PermissionActions.openSettings,
+                resetPermission: PermissionActions.resetEntry,
+                quit: { NSApp.terminate(nil) })
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "Snaply"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            permissionWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        permissionWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if !trusted {
+            menu.addItem(ActionItem("Grant Accessibility Access…") { [weak self] in self?.showPermissionWindow() })
+            menu.addItem(.separator())
+        }
+        if configProblem != nil {
+            menu.addItem(ActionItem("⚠︎ Problem with config.json…") { [weak self] in self?.showSettings() })
+            menu.addItem(.separator())
+        }
+
+        menu.addItem(
+            ActionItem("Enabled", checked: config.enabled) { [weak self] in
+                guard let self else { return }
+                var copy = self.config
+                copy.enabled.toggle()
+                self.apply(copy, persist: true)
+            })
+        menu.addItem(.separator())
+
+        let screens = Screens.all()
+        for screen in screens {
+            if screens.count == 1 {
+                menu.addItem(header("Layout"))
+                layoutItems(for: screen).forEach(menu.addItem)
+            } else {
+                let item = NSMenuItem(title: screen.geometry.name, action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                layoutItems(for: screen).forEach(submenu.addItem)
+                item.submenu = submenu
+                menu.addItem(item)
+            }
+        }
+        if config.layouts.count > 1 {
+            let item = NSMenuItem(title: "Delete Layout", action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            for layout in config.layouts {
+                submenu.addItem(ActionItem(layout.name) { [weak self] in self?.deleteLayout(layout) })
+            }
+            item.submenu = submenu
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+
+        let snap = NSMenuItem(title: "Snap Focused Window", action: nil, keyEquivalent: "")
+        let snapMenu = NSMenu()
+        let shortcuts = registeredHotkeys.flatMap { HotkeyManager.isUsable($0) ? $0 : nil }
+        let mask = shortcuts.map(modifierMask)
+        let zoneCount = screens.map { engine.placedZones(on: $0.geometry).map(\.id).max() ?? 0 }.max() ?? 0
+        for id in 1...max(zoneCount, 1) {
+            let item = ActionItem("Zone \(id)") { [weak self] in self?.perform(.zone(id)) }
+            if let mask, id <= 9 {
+                item.keyEquivalent = "\(id)"
+                item.keyEquivalentModifierMask = mask
+            }
+            snapMenu.addItem(item)
+        }
+        snapMenu.addItem(.separator())
+        let next = ActionItem("Next Zone") { [weak self] in self?.perform(.next) }
+        let previous = ActionItem("Previous Zone") { [weak self] in self?.perform(.previous) }
+        if let mask {
+            next.keyEquivalent = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+            next.keyEquivalentModifierMask = mask
+            previous.keyEquivalent = String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+            previous.keyEquivalentModifierMask = mask
+        }
+        snapMenu.addItem(next)
+        snapMenu.addItem(previous)
+        snap.submenu = snapMenu
+        snap.isEnabled = trusted && config.enabled
+        menu.addItem(snap)
+        menu.addItem(.separator())
+
+        let settings = ActionItem("Settings…") { [weak self] in self?.showSettings() }
+        settings.keyEquivalent = ","
+        menu.addItem(settings)
+        menu.addItem(
+            ActionItem("Reveal Config File") { [weak self] in
+                guard let self else { return }
+                NSWorkspace.shared.activateFileViewerSelecting([self.store.url])
+            })
+        menu.addItem(.separator())
+
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        menu.addItem(header("Snaply \(version ?? "dev")"))
+        let quit = ActionItem("Quit Snaply") { NSApp.terminate(nil) }
+        quit.keyEquivalent = "q"
+        menu.addItem(quit)
+    }
+
+    private func layoutItems(for screen: ResolvedScreen) -> [NSMenuItem] {
+        let displayID = screen.geometry.id
+        let current = config.layout(forDisplay: displayID, aspectRatio: screen.geometry.aspectRatio)
+        var items: [NSMenuItem] = config.layouts.map { layout in
+            ActionItem(layout.name, checked: layout.id == current.id) { [weak self] in
+                self?.setLayout(layout.id, forDisplay: displayID)
+            }
+        }
+        items.append(.separator())
+        items.append(ActionItem("Edit “\(current.name)”…") { [weak self] in self?.edit(current, on: screen) })
+        items.append(
+            ActionItem("New Layout…") { [weak self] in
+                self?.edit(Layout(name: "Custom Layout", zones: current.zones), on: screen)
+            })
+        return items
+    }
+
+    private func header(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func modifierMask(_ keys: [ModifierKey]) -> NSEvent.ModifierFlags {
+        var mask: NSEvent.ModifierFlags = []
+        for key in keys {
+            switch key {
+            case .shift: mask.insert(.shift)
+            case .control: mask.insert(.control)
+            case .option: mask.insert(.option)
+            case .command: mask.insert(.command)
+            }
+        }
+        return mask
+    }
+}
+
+/// A menu item that runs a closure.
+final class ActionItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(_ title: String, checked: Bool = false, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        state = checked ? .on : .off
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func fire() { handler() }
+}

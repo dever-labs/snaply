@@ -1,0 +1,234 @@
+import CoreGraphics
+import Foundation
+
+/// A snap target. The rectangle is normalized (0...1) against the usable area of
+/// a display, with the origin in the top-left corner, so a layout works on any
+/// resolution.
+public struct Zone: Codable, Equatable, Identifiable {
+    /// The number shown in the overlay and used by the "snap to zone N" shortcut.
+    public var id: Int
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    /// Optional width in points. When set, the zone keeps this width on any
+    /// display that is wide enough and its neighbours share what is left; on a
+    /// display where it would not fit, the fractional `width` applies instead.
+    public var fixedWidth: Double?
+
+    public init(id: Int, x: Double, y: Double, width: Double, height: Double, fixedWidth: Double? = nil) {
+        self.id = id
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.fixedWidth = fixedWidth
+    }
+
+    public var rect: CGRect {
+        get { CGRect(x: x, y: y, width: width, height: height) }
+        set {
+            x = Double(newValue.origin.x)
+            y = Double(newValue.origin.y)
+            width = Double(newValue.size.width)
+            height = Double(newValue.size.height)
+        }
+    }
+
+    /// Smallest zone the editor and the config loader accept, as a fraction of the display.
+    public static let minimumSize = 0.04
+
+    /// The zone clamped into the unit square, or nil if nothing sensible is left.
+    public func sanitized() -> Zone? {
+        guard [x, y, width, height].allSatisfy({ $0.isFinite }), id >= 1 else { return nil }
+        let fixed = fixedWidth.flatMap { $0.isFinite && $0 >= 50 && $0 <= 20000 ? $0.rounded() : nil }
+        // Leave a healthy zone untouched: re-deriving width from clamped edges
+        // would nudge values like 1/3 by a rounding error on every load.
+        let epsilon = 1e-9
+        if x >= 0, y >= 0, x + width <= 1 + epsilon, y + height <= 1 + epsilon,
+            width >= Zone.minimumSize / 2, height >= Zone.minimumSize / 2
+        {
+            var copy = self
+            copy.fixedWidth = fixed
+            return copy
+        }
+        let x0 = min(max(x, 0), 1)
+        let y0 = min(max(y, 0), 1)
+        let x1 = min(max(x + width, 0), 1)
+        let y1 = min(max(y + height, 0), 1)
+        guard x1 - x0 >= Zone.minimumSize / 2, y1 - y0 >= Zone.minimumSize / 2 else { return nil }
+        return Zone(id: id, x: x0, y: y0, width: x1 - x0, height: y1 - y0, fixedWidth: fixed)
+    }
+}
+
+public struct Layout: Codable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var zones: [Zone]
+    /// Off by default: the editor keeps zones side by side, and dragging a
+    /// shared edge resizes the zones on both sides of it. Turn on for layouts
+    /// that deliberately stack or nest zones.
+    public var allowOverlap: Bool
+
+    public init(id: String = UUID().uuidString, name: String, zones: [Zone], allowOverlap: Bool = false) {
+        self.id = id
+        self.name = name
+        self.zones = zones
+        self.allowOverlap = allowOverlap
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        zones = try c.decodeIfPresent([Zone].self, forKey: .zones) ?? []
+        allowOverlap = try c.decodeIfPresent(Bool.self, forKey: .allowOverlap) ?? false
+    }
+
+    public func zone(withID id: Int) -> Zone? {
+        zones.first { $0.id == id }
+    }
+
+    /// Lowest zone number not yet in use.
+    public var nextFreeZoneID: Int {
+        let used = Set(zones.map(\.id))
+        var candidate = 1
+        while used.contains(candidate) { candidate += 1 }
+        return candidate
+    }
+
+    /// Drops broken zones and duplicate ids (first one wins), sorted by id.
+    public func sanitized() -> Layout {
+        var seen = Set<Int>()
+        let clean = zones.compactMap { $0.sanitized() }.filter { seen.insert($0.id).inserted }
+        return Layout(
+            id: id, name: name.isEmpty ? "Untitled" : name, zones: clean.sorted { $0.id < $1.id },
+            allowOverlap: allowOverlap)
+    }
+}
+
+public enum ModifierKey: String, Codable, CaseIterable, Identifiable {
+    case shift, control, option, command
+
+    public var id: String { rawValue }
+
+    public var symbol: String {
+        switch self {
+        case .shift: return "⇧"
+        case .control: return "⌃"
+        case .option: return "⌥"
+        case .command: return "⌘"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .shift: return "Shift ⇧"
+        case .control: return "Control ⌃"
+        case .option: return "Option ⌥"
+        case .command: return "Command ⌘"
+        }
+    }
+
+    /// Canonical macOS ordering, e.g. ⌃⌥⇧⌘.
+    static let displayOrder: [ModifierKey] = [.control, .option, .shift, .command]
+
+    public static func symbols(for keys: [ModifierKey]) -> String {
+        displayOrder.filter(keys.contains).map(\.symbol).joined()
+    }
+}
+
+public struct Config: Codable, Equatable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var enabled: Bool
+    /// Hold this key while dragging a window to show the zones.
+    public var dragModifier: ModifierKey
+    /// When false, zones show on every window drag and the modifier hides them instead.
+    public var requireModifier: Bool
+    /// Modifiers for "snap focused window to zone N" (plus the digit) and next/previous zone (plus arrows).
+    public var hotkeyModifiers: [ModifierKey]
+    public var hotkeysEnabled: Bool
+    /// Space between zones and around the display edge, in points.
+    public var gap: Double
+    /// Give a window its pre-snap size back when it is dragged out of a zone.
+    public var restoreSizeOnUnsnap: Bool
+    /// Show zones on all displays while dragging, not only the one under the pointer.
+    public var showOverlayOnAllDisplays: Bool
+    public var layouts: [Layout]
+    /// Display UUID -> layout id.
+    public var displayLayouts: [String: String]
+
+    public init(
+        version: Int = Config.currentVersion,
+        enabled: Bool = true,
+        dragModifier: ModifierKey = .shift,
+        requireModifier: Bool = true,
+        hotkeyModifiers: [ModifierKey] = [.control, .option],
+        hotkeysEnabled: Bool = true,
+        gap: Double = 8,
+        restoreSizeOnUnsnap: Bool = true,
+        showOverlayOnAllDisplays: Bool = true,
+        layouts: [Layout] = Templates.defaultLayouts(),
+        displayLayouts: [String: String] = [:]
+    ) {
+        self.version = version
+        self.enabled = enabled
+        self.dragModifier = dragModifier
+        self.requireModifier = requireModifier
+        self.hotkeyModifiers = hotkeyModifiers
+        self.hotkeysEnabled = hotkeysEnabled
+        self.gap = gap
+        self.restoreSizeOnUnsnap = restoreSizeOnUnsnap
+        self.showOverlayOnAllDisplays = showOverlayOnAllDisplays
+        self.layouts = layouts
+        self.displayLayouts = displayLayouts
+    }
+
+    /// Every key is optional on disk, so hand-edited or older files keep loading.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Config()
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? d.version
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
+        dragModifier = try c.decodeIfPresent(ModifierKey.self, forKey: .dragModifier) ?? d.dragModifier
+        requireModifier = try c.decodeIfPresent(Bool.self, forKey: .requireModifier) ?? d.requireModifier
+        hotkeyModifiers = try c.decodeIfPresent([ModifierKey].self, forKey: .hotkeyModifiers) ?? d.hotkeyModifiers
+        hotkeysEnabled = try c.decodeIfPresent(Bool.self, forKey: .hotkeysEnabled) ?? d.hotkeysEnabled
+        gap = try c.decodeIfPresent(Double.self, forKey: .gap) ?? d.gap
+        restoreSizeOnUnsnap = try c.decodeIfPresent(Bool.self, forKey: .restoreSizeOnUnsnap) ?? d.restoreSizeOnUnsnap
+        showOverlayOnAllDisplays =
+            try c.decodeIfPresent(Bool.self, forKey: .showOverlayOnAllDisplays) ?? d.showOverlayOnAllDisplays
+        layouts = try c.decodeIfPresent([Layout].self, forKey: .layouts) ?? d.layouts
+        displayLayouts = try c.decodeIfPresent([String: String].self, forKey: .displayLayouts) ?? d.displayLayouts
+    }
+
+    /// Repairs anything that would make the app misbehave: bad numbers, duplicate
+    /// ids, assignments that point at layouts that no longer exist.
+    public func sanitized() -> Config {
+        var copy = self
+        copy.version = Config.currentVersion
+        copy.gap = gap.isFinite ? min(max(gap, 0), 64) : 8
+        var seen = Set<String>()
+        copy.hotkeyModifiers = hotkeyModifiers.filter { seen.insert($0.rawValue).inserted }
+        var layoutIDs = Set<String>()
+        copy.layouts = layouts.map { $0.sanitized() }.filter { layoutIDs.insert($0.id).inserted }
+        if copy.layouts.isEmpty { copy.layouts = Templates.defaultLayouts() }
+        let valid = Set(copy.layouts.map(\.id))
+        copy.displayLayouts = displayLayouts.filter { valid.contains($0.value) }
+        return copy
+    }
+
+    public func layout(withID id: String) -> Layout? {
+        layouts.first { $0.id == id }
+    }
+
+    /// The layout used on a display: the assigned one, or a default picked from its shape.
+    public func layout(forDisplay displayID: String, aspectRatio: Double) -> Layout {
+        if let id = displayLayouts[displayID], let layout = layout(withID: id) { return layout }
+        // A display Snaply has not seen before gets a layout that suits its shape.
+        let preferred = aspectRatio >= 2 ? [Templates.ultrawideID, Templates.threeColumnsID] : [Templates.twoColumnsID]
+        return preferred.lazy.compactMap { self.layout(withID: $0) }.first ?? layouts.first ?? Templates.columns(2)
+    }
+}

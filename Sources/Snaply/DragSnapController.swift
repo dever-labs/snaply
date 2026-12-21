@@ -1,0 +1,173 @@
+import AppKit
+import SnaplyCore
+
+/// Watches mouse drags and, when a window is being moved with the trigger key
+/// held, shows the zones and snaps the window on release.
+///
+/// It only observes events (it cannot delay or swallow input), and it decides
+/// that "a window is moving" from window server data rather than by asking the
+/// dragged app, so a busy app cannot stall the pointer.
+final class DragSnapController {
+    var config = Config()
+
+    private let engine: SnapEngine
+    private let overlay: OverlayController
+    private var monitors: [Any] = []
+
+    /// One mouse-button-down-to-up gesture.
+    private struct Gesture {
+        let downPoint: CGPoint
+        /// Windows under the pointer at mouse down, with their bounds at that time.
+        var candidates: [ServerWindow]?
+        var moving: ServerWindow?
+        var lastSample: TimeInterval = 0
+        /// Zones per display, resolved once per gesture.
+        var screens: [(screen: ResolvedScreen, zones: [PlacedZone])]?
+        var selection: (screen: ScreenGeometry, zones: [PlacedZone])?
+    }
+
+    private var gesture: Gesture?
+
+    init(engine: SnapEngine, overlay: OverlayController) {
+        self.engine = engine
+        self.overlay = overlay
+    }
+
+    var isRunning: Bool { !monitors.isEmpty }
+
+    func start() {
+        guard monitors.isEmpty else { return }
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .flagsChanged]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] in self?.handle($0) }) {
+            monitors.append(global)
+        }
+        // Global monitors skip our own windows (Settings, the permission window).
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            self?.handle(event)
+            return event
+        }) {
+            monitors.append(local)
+        }
+    }
+
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+        cancel()
+    }
+
+    func cancel() {
+        gesture = nil
+        overlay.hide()
+    }
+
+    private func handle(_ event: NSEvent) {
+        guard config.enabled else {
+            if gesture != nil { cancel() }
+            return
+        }
+        switch event.type {
+        case .leftMouseDown:
+            overlay.hide()
+            gesture = Gesture(downPoint: Screens.pointer)
+        case .leftMouseDragged, .flagsChanged:
+            guard gesture != nil, event.type == .leftMouseDragged || gesture?.candidates != nil else { return }
+            update(flags: event.modifierFlags)
+        case .leftMouseUp:
+            finish()
+        default:
+            break
+        }
+    }
+
+    private func zonesWanted(_ flags: NSEvent.ModifierFlags) -> Bool {
+        let flag: NSEvent.ModifierFlags
+        switch config.dragModifier {
+        case .shift: flag = .shift
+        case .control: flag = .control
+        case .option: flag = .option
+        case .command: flag = .command
+        }
+        let held = flags.contains(flag)
+        return config.requireModifier ? held : !held
+    }
+
+    private func update(flags: NSEvent.ModifierFlags) {
+        guard var current = gesture else { return }
+        defer { if gesture != nil { gesture = current } }
+
+        if current.candidates == nil {
+            current.candidates = WindowServer.onScreenWindows().filter { $0.bounds.contains(current.downPoint) }
+        }
+        guard let candidates = current.candidates, !candidates.isEmpty else { return }
+
+        let wanted = zonesWanted(flags)
+
+        if current.moving == nil {
+            // Only pay for sampling when the answer matters: the trigger is
+            // held, or a snapped window may need its old size back.
+            guard wanted || candidates.contains(where: { engine.isRemembered($0.id) }) else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - current.lastSample >= 0.04 else { return }
+            current.lastSample = now
+
+            let live = Dictionary(WindowServer.onScreenWindows().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            var remaining: [ServerWindow] = []
+            for candidate in candidates {
+                guard let nowWindow = live[candidate.id] else { continue }
+                let sizeChanged =
+                    abs(nowWindow.bounds.width - candidate.bounds.width) > 1
+                    || abs(nowWindow.bounds.height - candidate.bounds.height) > 1
+                if sizeChanged { continue }  // being resized, not moved
+                let moved =
+                    abs(nowWindow.bounds.minX - candidate.bounds.minX) > 2
+                    || abs(nowWindow.bounds.minY - candidate.bounds.minY) > 2
+                if moved, current.moving == nil {
+                    current.moving = candidate
+                    engine.windowLeftZone(
+                        id: candidate.id, pid: candidate.pid, boundsAtDragStart: candidate.bounds,
+                        boundsNow: nowWindow.bounds)
+                }
+                remaining.append(candidate)
+            }
+            current.candidates = remaining
+        }
+
+        guard current.moving != nil else { return }
+        guard wanted else {
+            current.selection = nil
+            overlay.hide()
+            return
+        }
+
+        if current.screens == nil {
+            current.screens = Screens.all().map { ($0, engine.placedZones(on: $0.geometry)) }
+        }
+        guard let screens = current.screens else { return }
+        let pointer = Screens.pointer
+        let active = Geometry.screen(at: pointer, in: screens.map(\.screen.geometry))
+        var hit: [PlacedZone] = []
+        if let active, let entry = screens.first(where: { $0.screen.geometry.id == active.id }) {
+            let threshold = max(CGFloat(config.gap) / 2 + 4, 12)
+            hit = Geometry.zones(at: pointer, in: entry.zones, spanThreshold: threshold)
+            current.selection = hit.isEmpty ? nil : (active, hit)
+        } else {
+            current.selection = nil
+        }
+        let visible = config.showOverlayOnAllDisplays ? screens : screens.filter { $0.screen.geometry.id == active?.id }
+        overlay.show(visible, activeScreenID: active?.id, highlighted: Set(hit.map(\.id)))
+    }
+
+    private func finish() {
+        defer { cancel() }
+        guard let current = gesture, overlay.isVisible, let moving = current.moving,
+            let selection = current.selection, let target = Geometry.union(selection.zones)
+        else { return }
+        // Where the window server says the window is right now; fall back to the focused window.
+        let live = WindowServer.onScreenWindows().first { $0.id == moving.id }
+        guard let window = AXWindow.find(pid: moving.pid, matching: live?.bounds ?? moving.bounds),
+            let frame = window.frame
+        else { return }
+        engine.snap(window, from: frame, to: target, on: selection.screen, windowID: moving.id, recheck: true)
+    }
+}

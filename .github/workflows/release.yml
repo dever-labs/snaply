@@ -1,0 +1,117 @@
+# Release
+#
+# Runs when a GitHub release is published (normally by release-please, see
+# release-please.yml). The tag (v1.2.3) becomes the app version. Builds the
+# universal app, signs it, uploads Snaply-<version>.zip to the release and
+# points the Homebrew cask in dever-labs/homebrew-tap at it.
+#
+# Secrets (all optional except TAP_GITHUB_TOKEN):
+#   CSC_LINK, CSC_KEY_PASSWORD   base64 .p12 signing certificate and its password.
+#                                Without them the build is ad-hoc signed, and
+#                                users must re-grant Accessibility after every update.
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+#                                Notarization; needs a Developer ID certificate above.
+#   TAP_GITHUB_TOKEN             Token with push access to dever-labs/homebrew-tap.
+
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build · macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test
+        run: swift test
+
+      - name: Import signing certificate
+        id: signing
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then
+            echo "No signing certificate configured; the build will be ad-hoc signed."
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+          # No -v: a self-signed certificate is not "valid" to macOS but signs fine.
+          IDENTITY="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/^ *1\)/ {print $2; exit}')"
+          if [ -z "$IDENTITY" ]; then echo "No code signing identity in the certificate" >&2; exit 1; fi
+          echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
+
+      - name: Build app
+        env:
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          VERSION="${TAG#v}" scripts/build-app.sh
+
+      - name: Notarize
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "Notarization secrets not configured; skipping."
+            exit 0
+          fi
+          VERSION="${TAG#v}"
+          xcrun notarytool submit "dist/Snaply-${VERSION}.zip" --wait \
+            --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID"
+          xcrun stapler staple dist/Snaply.app
+          rm "dist/Snaply-${VERSION}.zip"
+          ditto -c -k --keepParent dist/Snaply.app "dist/Snaply-${VERSION}.zip"
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" "dist/Snaply-${TAG#v}.zip" --clobber
+
+      - name: Attest artifact
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: dist/*.zip
+
+      - name: Update Homebrew cask
+        env:
+          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+        run: |
+          VERSION="${TAG#v}"
+          SHA="$(shasum -a 256 "dist/Snaply-${VERSION}.zip" | awk '{print $1}')"
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/dever-labs/homebrew-tap.git" tap
+          mkdir -p tap/Casks
+          scripts/generate-cask.sh "$VERSION" "$SHA" > tap/Casks/snaply.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Casks/snaply.rb
+          git commit -m "chore: bump snaply to ${VERSION}"
+          git push
