@@ -31,6 +31,8 @@ flowchart LR
 | `CSC_LINK`, `CSC_KEY_PASSWORD` | Recommended | Base64 `.p12` certificate and its password. Developer ID or self-signed. Without them: ad-hoc signature. |
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Optional | Notarization. Requires a Developer ID certificate. |
 
+When the Apple secrets are present the build also sets `SECURE_TIMESTAMP=1`, because Apple only notarizes signatures carrying a secure timestamp; otherwise signing needs no network.
+
 The names match the Postly repository so organization-level secrets can be shared.
 
 ## Signing levels

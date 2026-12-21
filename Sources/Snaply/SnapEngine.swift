@@ -66,6 +66,10 @@ final class SnapEngine {
         _ window: AXWindow, from current: CGRect, to target: CGRect, on screen: ScreenGeometry,
         windowID: CGWindowID?, recheck: Bool
     ) {
+        // Any new snap, by drag or shortcut, supersedes follow-up checks from an
+        // earlier one; otherwise they would pull the window back to the old zone.
+        recheckGeneration += 1
+        let generation = recheckGeneration
         guard let result = window.setFrame(target, within: screen.visibleFrame) else { return }
         if let id = windowID {
             if let existing = memory[id], Geometry.approximatelyEqual(existing.snappedFrame, current, tolerance: 4) {
@@ -77,8 +81,6 @@ final class SnapEngine {
             pruneMemory()
         }
         guard recheck else { return }
-        recheckGeneration += 1
-        let generation = recheckGeneration
         var expected = result
         for delay in [0.08, 0.3, 0.6, 1.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in

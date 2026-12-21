@@ -2,7 +2,7 @@
 
 ## What is automated
 
-`swift test` runs `SnaplyCoreTests` (40 tests), covering the logic that decides outcomes:
+`swift test` runs `SnaplyCoreTests` (42 tests), covering the logic that decides outcomes:
 
 | Area | Examples |
 |---|---|
@@ -14,7 +14,7 @@
 | Next / previous | Cycling, wrapping, nearest when in no zone |
 | Refused sizes | Too big, too small, bigger than the display |
 | Editor | Snap thresholds, guides, splitting; linked edges resize both sides, stop at minimum size and at unattached zones, ignore unrelated dividers on the same line; drawn zones are clipped around existing ones |
-| Config | Defaults when missing; round trip; partial files; invalid files reported and left untouched; sanitizing of bad values; layout resolution per display; templates valid and covering the display |
+| Config | Defaults when missing; round trip; partial files; invalid files reported and left untouched, and backed up before being replaced; the watcher noticing in-place edits, replaced files, deletion and re-creation; sanitizing of bad values; layout resolution per display; templates valid and covering the display |
 
 CI runs these on every push and pull request, then builds the full app bundle.
 

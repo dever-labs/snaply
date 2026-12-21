@@ -22,8 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var trusted = false
     private var trustTimer: Timer?
-    private var watcher: DispatchSourceFileSystemObject?
-    private var reloadWork: DispatchWorkItem?
+    private var watcher: ConfigWatcher?
+    /// True while config.json on disk could not be read. The next save keeps a copy of it first.
+    private var diskConfigUnreadable = false
 
     // MARK: Lifecycle
 
@@ -50,7 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .loaded(let loaded):
             apply(loaded, persist: false)
         case .invalid(let message):
-            configProblem = message
+            configProblem = "config.json: \(message)"
+            diskConfigUnreadable = true
             apply(Config(), persist: false)
         }
         watchConfigFile()
@@ -123,6 +125,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if persist {
             do {
+                if diskConfigUnreadable {
+                    // Never overwrite a file we could not read without keeping it.
+                    guard !FileManager.default.fileExists(atPath: store.url.path) || store.backUpCurrentFile() != nil else {
+                        throw CocoaError(.fileWriteUnknown, userInfo: [
+                            NSLocalizedDescriptionKey: "the unreadable config.json could not be backed up first"
+                        ])
+                    }
+                    diskConfigUnreadable = false
+                }
                 try store.save(clean)
                 configProblem = nil
             } catch {
@@ -134,34 +145,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if statusItem != nil { updateStatusIcon() }
     }
 
-    /// Picks up edits made to config.json by hand. Editors replace the file
-    /// rather than write into it, so the folder is what gets watched.
+    /// Picks up edits made to config.json by hand.
     private func watchConfigFile() {
-        let folder = store.url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let descriptor = open(folder.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
-        source.setEventHandler { [weak self] in
-            guard let self else { return }
-            self.reloadWork?.cancel()
-            let work = DispatchWorkItem { [weak self] in self?.reloadFromDisk() }
-            self.reloadWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
-        }
-        source.setCancelHandler { close(descriptor) }
-        source.resume()
-        watcher = source
+        let watcher = ConfigWatcher(url: store.url) { [weak self] in self?.reloadFromDisk() }
+        watcher.start()
+        self.watcher = watcher
     }
 
     private func reloadFromDisk() {
         switch store.load() {
         case .loaded(let loaded):
+            diskConfigUnreadable = false
             guard loaded != config || configProblem != nil else { return }
             configProblem = nil
             apply(loaded, persist: false)
         case .invalid(let message):
             configProblem = "config.json: \(message)"
+            diskConfigUnreadable = true
             settingsModel.configProblem = configProblem
         case .missing:
             break

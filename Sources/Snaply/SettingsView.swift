@@ -48,7 +48,7 @@ struct SettingsView: View {
                 Section {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Snaply keeps using the last good settings. Fix the file, or change a setting here to overwrite it.")
+                    Text("Snaply keeps using the last good settings. Fix the file, or change a setting here: the unreadable file is then kept as config.invalid-….json next to it and replaced.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

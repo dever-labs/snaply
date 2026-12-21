@@ -346,6 +346,65 @@ final class ConfigTests: XCTestCase {
         guard case .invalid = ConfigStore(url: url).load() else { return XCTFail("expected invalid") }
     }
 
+    func testBackUpKeepsTheUnreadableFile() throws {
+        let url = temporaryURL()
+        let store = ConfigStore(url: url)
+        XCTAssertNil(store.backUpCurrentFile())  // nothing to back up yet
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let broken = Data("{ my layouts, with a typo".utf8)
+        try broken.write(to: url)
+
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = try XCTUnwrap(store.backUpCurrentFile(now: date))
+        let second = try XCTUnwrap(store.backUpCurrentFile(now: date))  // same second: no clobbering
+        XCTAssertNotEqual(first, second)
+        XCTAssertTrue(first.lastPathComponent.hasPrefix("config.invalid-"))
+        try store.save(Config())
+        XCTAssertEqual(try Data(contentsOf: first), broken)
+        XCTAssertEqual(try Data(contentsOf: second), broken)
+        XCTAssertEqual(store.load(), .loaded(Config()))
+    }
+
+    func testWatcherSeesInPlaceEditsAndReplacedFiles() throws {
+        let url = temporaryURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: url)
+
+        var fired: XCTestExpectation?
+        let watcher = ConfigWatcher(url: url, debounce: 0.05) { fired?.fulfill() }
+        watcher.start()
+        defer { watcher.stop() }
+
+        func expectChange(_ name: String, _ edit: () throws -> Void) rethrows {
+            let expectation = expectation(description: name)
+            expectation.assertForOverFulfill = false
+            fired = expectation
+            try edit()
+            wait(for: [expectation], timeout: 3)
+            fired = nil
+        }
+
+        // Written into the existing file, the way VS Code and nano save.
+        try expectChange("in place") {
+            let handle = try FileHandle(forWritingTo: url)
+            handle.seekToEndOfFile()
+            handle.write(Data(" ".utf8))
+            try handle.close()
+        }
+        // Replaced by a new file, the way Snaply itself and many editors save.
+        try expectChange("replaced") { try Data("{ }".utf8).write(to: url, options: .atomic) }
+        // And the new file is watched too.
+        try expectChange("in place again") {
+            let handle = try FileHandle(forWritingTo: url)
+            handle.seekToEndOfFile()
+            handle.write(Data(" ".utf8))
+            try handle.close()
+        }
+        // Deleted and created again.
+        try expectChange("deleted") { try FileManager.default.removeItem(at: url) }
+        try expectChange("recreated") { try Data("{}".utf8).write(to: url) }
+    }
+
     func testSanitizeRepairsBadValues() {
         var config = Config()
         config.gap = 500

@@ -70,7 +70,10 @@ jobs:
         env:
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
           BUILD_NUMBER: ${{ github.run_number }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
         run: |
+          # Apple only notarizes signatures that carry a secure timestamp.
+          if [ -n "$APPLE_ID" ]; then export SECURE_TIMESTAMP=1; fi
           VERSION="${TAG#v}" scripts/build-app.sh
 
       - name: Notarize

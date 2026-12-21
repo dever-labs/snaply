@@ -41,6 +41,31 @@ public struct ConfigStore {
         try ConfigStore.encode(config).write(to: url, options: .atomic)
     }
 
+    /// Copies the current file aside, as `config.invalid-<timestamp>.json` next
+    /// to it. Used before a file that could not be read is overwritten, so
+    /// hand-made layouts in it are never lost. Returns the copy's location.
+    @discardableResult
+    public func backUpCurrentFile(now: Date = Date()) -> URL? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let folder = url.deletingLastPathComponent()
+        let base = "config.invalid-\(formatter.string(from: now))"
+        var target = folder.appendingPathComponent("\(base).json")
+        var counter = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = folder.appendingPathComponent("\(base)-\(counter).json")
+            counter += 1
+        }
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+            return target
+        } catch {
+            return nil
+        }
+    }
+
     public static func encode(_ config: Config) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

@@ -24,6 +24,7 @@ open dist/Snaply.app
 | `ARCHS` | `arm64 x86_64` | Set `ARCHS=arm64` for a faster local build |
 | `SIGN_IDENTITY` | `-` (ad-hoc) | Name or hash of a code signing identity |
 | `BUILD_NUMBER` | `1` | `CFBundleVersion` |
+| `SECURE_TIMESTAMP` | off | `1` adds Apple's secure timestamp to the signature (needed for notarization, needs network) |
 
 ## The Accessibility grant during development
 

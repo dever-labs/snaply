@@ -111,7 +111,7 @@ More in [creating and editing zones](docs/06-runtime-view/zone-editing.md) and [
 
 ## Configuration
 
-Everything is stored in `~/Library/Application Support/Snaply/config.json` (menu bar icon → **Reveal Config File**). Edits are picked up as soon as you save; a file with a mistake in it is reported and never overwritten.
+Everything is stored in `~/Library/Application Support/Snaply/config.json` (menu bar icon → **Reveal Config File**). Edits are picked up as soon as you save. A file with a mistake in it is reported and left alone; if you then change a setting in the app, the unreadable file is first kept as `config.invalid-….json` next to it.
 
 ```json
 {
@@ -160,7 +160,7 @@ Accessibility access is powerful, so this is spelled out:
 - Snaply reads **position, size, role and full-screen state** of windows, and sets position and size. Nothing else: no window titles, no text, no screen content.
 - It **does not see what you type.** Shortcuts are registered with the system, which delivers only those combinations. While dragging it observes mouse buttons and modifier keys only.
 - It **cannot delay, block or change** your input.
-- It makes **no network connections** and writes nothing but its config file.
+- It makes **no network connections.** It writes its config file and one preference flag of its own, and nothing else — with one exception you choose yourself: if you accept its offer to turn off macOS' drag tiling, it switches off those three macOS settings.
 
 The full account, including the list of system interfaces used, is in [security and privacy](docs/08-crosscutting-concepts/security-and-privacy.md).
 

@@ -27,9 +27,14 @@ The complete list of AX attributes touched: `AXFocusedWindow`, `AXMainWindow`, `
 |---|---|---|
 | Layouts and settings | `config.json` in the user's Library | Never |
 | Pre-snap window sizes | In memory, keyed by window id, pruned | Never |
+| "macOS tiling prompt answered" flag | Snaply's own preferences (`com.deverlabs.snaply`) | Never |
 | Logs, analytics, crash reports | None written by Snaply | Never |
 
 Snaply opens **no network connections**. It has no update checker; updates arrive through Homebrew.
+
+## Changes outside its own data
+
+Exactly one, and only when the user chooses **Turn Off** in the macOS tiling prompt or in Settings: three keys in the `com.apple.WindowManager` preferences (`EnableTilingByEdgeDrag`, `EnableTopTilingByEdgeDrag`, `EnableTilingOptionAccelerator`) are set to off. This is the same as switching off the three drag options under System Settings → Desktop & Dock, and can be undone there. See `SystemTiling.swift`.
 
 ## Attack surface
 

@@ -7,7 +7,7 @@ flowchart LR
     settings[Settings window] -- "onChange(config)" --> apply
     menu[Menu: Enabled, layout choice, delete] --> apply
     editor[Zone editor: Save] --> apply
-    file[config.json edited by hand] -- "folder watcher, 250 ms debounce" --> reload[reloadFromDisk] --> apply
+    file[config.json edited by hand] -- "ConfigWatcher, 250 ms debounce" --> reload[reloadFromDisk] --> apply
 
     apply["AppDelegate.apply(config, persist)"]
     apply --> sanitize[config.sanitized]
@@ -20,13 +20,13 @@ flowchart LR
 
 ## Hand edits
 
-1. A `DispatchSource` watches the **folder** `~/Library/Application Support/Snaply` (editors replace files instead of writing in place, so watching the file itself would lose track of it).
+1. `ConfigWatcher` watches **both the folder and the file**. Editors save in two ways: some replace the file (seen as a change to the folder, not to the old file), others write into the existing file (seen on the file, not on the folder). The file watch is renewed after every change, because a replaced file is a new file.
 2. Any write schedules a reload 250 ms later; further writes within that time restart the timer.
 3. `ConfigStore.load()`:
    - **valid and different** from the current config → applied, not written back;
    - **valid and identical** (this is what Snaply's own save looks like) → ignored, so there is no feedback loop;
    - **invalid** → current config stays active; the menu shows "⚠︎ Problem with config.json…" and Settings shows the parser message with the path of the offending value. The file is left exactly as the user wrote it.
-4. Changing any setting in the UI while the file is invalid overwrites it with the current good config.
+4. Changing any setting in the UI while the file is invalid replaces it with the current good config — after copying the unreadable file to `config.invalid-<timestamp>.json` in the same folder, so layouts written by hand are never lost. If that copy cannot be made, nothing is overwritten.
 
 ## Display changes
 

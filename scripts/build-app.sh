@@ -6,6 +6,8 @@
 # Environment:
 #   VERSION        App version. Default: 0.0.0-dev
 #   ARCHS          Architectures to build. Default: "arm64 x86_64"
+#   SECURE_TIMESTAMP  Set to 1 to have Apple's server timestamp the signature.
+#                  Required for notarization; needs network access. Default: off.
 #   SIGN_IDENTITY  codesign identity. Default: "-" (ad-hoc). Use a stable
 #                  identity for releases: macOS ties the Accessibility grant to
 #                  the signature, and an ad-hoc one changes with every build.
@@ -30,7 +32,13 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 sed -e "s/__VERSION__/${VERSION}/" -e "s/__BUILD__/${BUILD_NUMBER:-1}/" \
   Resources/Info.plist > "$APP/Contents/Info.plist"
 
-codesign --force --options runtime --timestamp=none \
+if [ "${SECURE_TIMESTAMP:-0}" = "1" ] && [ "$SIGN_IDENTITY" != "-" ]; then
+  timestamp_flag="--timestamp"
+else
+  timestamp_flag="--timestamp=none"
+fi
+
+codesign --force --options runtime "$timestamp_flag" \
   --identifier com.deverlabs.snaply --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 

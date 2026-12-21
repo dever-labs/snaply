@@ -44,4 +44,8 @@ Ready-made layouts: *Full Screen*, N columns, N rows, grids, *Priority* (25/50/2
 | `.loaded(Config)` | Parsed and sanitized | Applies it |
 | `.invalid(message)` | Not JSON, or a wrong type | Keeps the previous config, shows the message, **does not touch the file** |
 
-`save(_:)` writes pretty-printed, key-sorted JSON atomically.
+`save(_:)` writes pretty-printed, key-sorted JSON atomically. `backUpCurrentFile()` copies the file aside before an unreadable one is replaced.
+
+## ConfigWatcher.swift
+
+Reports changes to the config file on disk, whether an editor replaced the file or wrote into it. Watches the folder and the file, debounces bursts, and renews the file watch after each change.

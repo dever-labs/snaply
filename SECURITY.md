@@ -36,6 +36,7 @@ Snaply runs with **Accessibility access**, which macOS grants as a whole: an app
 - **Minimal use of the permission.** Snaply reads a window's position, size, role and full-screen state, and sets position and size. It does not read titles, text or screen content. All Accessibility calls are in one file, `Sources/Snaply/Platform.swift`.
 - **Input is observed, never intercepted.** Mouse and modifier events arrive as copies; Snaply cannot block or alter them. Shortcuts are registered with the system, so ordinary keystrokes are never delivered to Snaply.
 - **No network access.** There is no update checker, telemetry or crash reporting.
+- **Writes only its own data,** with one user-approved exception. Snaply writes its config file and its own preferences. If the user accepts the offer to turn off macOS' drag tiling, it also sets three keys in the `com.apple.WindowManager` preferences (`EnableTilingByEdgeDrag`, `EnableTopTilingByEdgeDrag`, `EnableTilingOptionAccelerator`) to off; it never does so unasked.
 - **No third-party dependencies.** Only Apple frameworks.
 - **No elevated privileges.** Runs as the logged-in user, with hardened runtime, no entitlements, no helper tools.
 - **Untrusted config.** `config.json` is decoded into fixed types and sanitized; it contains no paths, commands or code.
