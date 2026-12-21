@@ -77,8 +77,10 @@ final class PlatformContractTests: XCTestCase {
         XCTAssertEqual(received.first, .zone(3))
 
         received.removeAll()
-        Input.key(CGKeyCode(kVK_RightArrow), down: true, flags: flags)
-        Input.key(CGKeyCode(kVK_RightArrow), down: false, flags: flags)
+        // A real arrow key always carries these two flags as well.
+        let arrowFlags = flags.union([.maskSecondaryFn, .maskNumericPad])
+        Input.key(CGKeyCode(kVK_RightArrow), down: true, flags: arrowFlags)
+        Input.key(CGKeyCode(kVK_RightArrow), down: false, flags: arrowFlags)
         XCTAssertTrue(E2E.wait(3) { !received.isEmpty })
         XCTAssertEqual(received.first, .next)
     }
