@@ -70,6 +70,7 @@ final class DragSnapController {
         case .leftMouseDown:
             overlay.hide()
             engine.cancelRechecks()
+            engine.abandonRestore()
             // Note the windows under the pointer right away, so the very first
             // drag event can already tell whether one of them has moved.
             let point = Screens.pointer
@@ -153,6 +154,7 @@ final class DragSnapController {
         }
 
         guard current.moving != nil else { return }
+        engine.continueRestore()
         guard wanted else {
             current.selection = nil
             overlay.hide()
@@ -178,7 +180,12 @@ final class DragSnapController {
     }
 
     private func finish() {
-        defer { cancel() }
+        var snapped = false
+        defer {
+            // Not dropped into a zone: last chance to give the window its old size.
+            if !snapped { engine.continueRestore(final: true) }
+            cancel()
+        }
         guard let current = gesture, overlay.isVisible, let moving = current.moving,
             let selection = current.selection, let target = Geometry.union(selection.zones)
         else { return }
@@ -187,6 +194,7 @@ final class DragSnapController {
         guard let window = AXWindow.find(pid: moving.pid, matching: live?.bounds ?? moving.bounds),
             let frame = window.frame
         else { return }
+        snapped = true
         engine.snap(window, from: frame, to: target, on: selection.screen, windowID: moving.id, recheck: true)
     }
 }

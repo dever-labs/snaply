@@ -85,14 +85,14 @@ final class WindowTests: XCTestCase {
 
     func testWindowThatRefusesTheSizeStaysOnScreenAndAnchored() throws {
         target.close()
-        let zone = zones[1]
+        // The zone at the right edge: a window too wide for it would hang off the display.
+        let zone = zones[2]
         let minimum = CGSize(width: zone.frame.width + 160, height: 300)
         target = try TestWindow(minimumSize: minimum)
         engine.snap(target.window, from: target.frame, to: zone.frame, on: screen, windowID: nil, recheck: false)
         let frame = target.frame
         XCTAssertGreaterThanOrEqual(frame.width, minimum.width - 1, "The window should have refused to get this narrow.")
-        XCTAssertLessThanOrEqual(frame.maxX, screen.visibleFrame.maxX + 1, "Pushed off the right edge: \(frame)")
-        XCTAssertGreaterThanOrEqual(frame.minX, screen.visibleFrame.minX - 1)
+        XCTAssertEqual(frame.maxX, screen.visibleFrame.maxX, accuracy: 1, "Should end flush with the right edge, not past it: \(frame)")
         XCTAssertEqual(frame.minY, zone.frame.minY, accuracy: 1)
     }
 
@@ -145,6 +145,24 @@ final class WindowTests: XCTestCase {
         assertFrame(target.frame, equals: home.offsetBy(dx: 150, dy: 90), tolerance: 3, "plain drag:")
     }
 
+    /// Snaps the window from `home` into each of the zones in turn and waits for the window server to agree.
+    private func snapThrough(_ path: [PlacedZone]) {
+        target.window.setFrame(home, within: screen.visibleFrame)
+        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, self.home, tolerance: 2) } ?? false }
+        for zone in path {
+            engine.snap(target.window, from: target.frame, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
+            E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, zone.frame, tolerance: 2) } ?? false }
+        }
+        target.activate()
+    }
+
+    private func assertOriginalSizeIsBack(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(
+            E2E.wait(3) { abs(self.target.frame.width - self.home.width) <= 2 && abs(self.target.frame.height - self.home.height) <= 2 },
+            "Size after dragging out of the zone is \(target.frame.size), expected the original \(home.size) (macOS \(E2E.osVersion)).",
+            file: file, line: line)
+    }
+
     func testDraggingASnappedWindowAwayRestoresItsSize() {
         let overlay = OverlayController()
         let drag = DragSnapController(engine: engine, overlay: overlay)
@@ -152,22 +170,61 @@ final class WindowTests: XCTestCase {
         drag.start()
         defer { drag.stop() }
 
-        target.window.setFrame(home, within: screen.visibleFrame)
-        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, self.home, tolerance: 2) } ?? false }
-        // Zone to zone: the size to restore is the one from before the first snap.
-        var zone = zones[0]
-        engine.snap(target.window, from: home, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
-        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, zone.frame, tolerance: 2) } ?? false }
-        let first = target.frame
-        zone = zones[2]
-        engine.snap(target.window, from: first, to: zone.frame, on: screen, windowID: target.serverWindow?.id, recheck: false)
-        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, zone.frame, tolerance: 2) } ?? false }
-        target.activate()
-
+        snapThrough([zones[0]])
         let start = titleBar(of: target.frame)
-        Input.drag(from: start, to: CGPoint(x: start.x - 120, y: start.y + 100))
+        Input.drag(from: start, to: CGPoint(x: start.x + 120, y: start.y + 100))
+        assertOriginalSizeIsBack()
+    }
+
+    func testSizeIsRestoredAfterMovingFromZoneToZone() {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        drag.config = engine.config
+        drag.start()
+        defer { drag.stop() }
+
+        // The size to restore is the one from before the first snap, not the first zone's.
+        snapThrough([zones[1], zones[0]])
+        let start = titleBar(of: target.frame)
+        Input.drag(from: start, to: CGPoint(x: start.x + 120, y: start.y + 100))
+        assertOriginalSizeIsBack()
+    }
+
+    func testSizeIsRestoredWhenLeavingAZoneAtTheScreenEdge() {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        drag.config = engine.config
+        drag.start()
+        defer { drag.stop() }
+
+        // macOS clips a resize at the display edge, so the window cannot grow
+        // back where it is; it has to once the drag has made room.
+        snapThrough([zones[2]])
+        XCTAssertLessThan(screen.visibleFrame.maxX - target.frame.minX, home.width, "The original width must not fit here for this test to mean anything.")
+        let start = titleBar(of: target.frame)
+        Input.drag(from: start, to: CGPoint(x: start.x - 150, y: start.y + 100))
+        assertOriginalSizeIsBack()
+    }
+
+    func testWindowDroppedBackIntoAnEdgeZoneKeepsItsOriginalSize() {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        drag.config = engine.config
+        drag.start()
+        defer { drag.stop() }
+
+        // Picked up in the right-edge zone and dropped back into it with the
+        // trigger key: the old size never fitted in between, and must not be forgotten.
+        snapThrough([zones[2]])
+        let edge = zones[2]
+        var start = titleBar(of: target.frame)
+        Input.drag(from: start, to: CGPoint(x: start.x - 20, y: start.y + 60), flags: .maskShift)
         XCTAssertTrue(
-            E2E.wait(3) { abs(self.target.frame.width - self.home.width) <= 2 && abs(self.target.frame.height - self.home.height) <= 2 },
-            "Size after dragging out of the zone is \(target.frame.size), expected the original \(home.size).")
+            E2E.wait(3) { Geometry.approximatelyEqual(self.target.frame, edge.frame, tolerance: 2) },
+            "Not back in zone 3: \(target.frame)")
+        E2E.pump(1.3)
+        start = titleBar(of: target.frame)
+        Input.drag(from: start, to: CGPoint(x: start.x - 150, y: start.y + 100))
+        assertOriginalSizeIsBack()
     }
 }
