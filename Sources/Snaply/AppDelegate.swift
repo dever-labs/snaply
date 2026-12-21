@@ -40,8 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsModel.onChange = { [weak self] in self?.apply($0, persist: true) }
         settingsModel.onLaunchAtLoginChange = { [weak self] in self?.setLaunchAtLogin($0) }
         settingsModel.onDisableSystemTiling = { [weak self] in
-            SystemTiling.disableEdgeDrag()
-            self?.settingsModel.systemEdgeTilingOn = SystemTiling.edgeDragEnabled
+            SystemTiling.disable()
+            self?.settingsModel.systemEdgeTilingOn = SystemTiling.isEnabled
         }
 
         switch store.load() {
@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             drag.start()
             permissionWindow?.close()
             permissionWindow = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.offerToDisableSystemTiling() }
         } else {
             drag.stop()
         }
@@ -214,6 +215,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         apply(copy, persist: true)
     }
 
+    private static let tilingPromptAnsweredKey = "systemTilingPromptAnswered"
+
+    /// Asked once: macOS' own drag tiling and Snaply react to the same drags.
+    private func offerToDisableSystemTiling() {
+        let defaults = UserDefaults.standard
+        guard trusted, !defaults.bool(forKey: AppDelegate.tilingPromptAnsweredKey) else { return }
+        let active = SystemTiling.enabledTriggers
+        guard !active.isEmpty else { return }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Turn off macOS window tiling?"
+        alert.informativeText =
+            "macOS has its own tiling that reacts to the same window drags as Snaply. With both on, the window "
+            + "first jumps to where macOS wants it and you see two previews at once.\n\nThese options in "
+            + "System Settings → Desktop & Dock are on and would be switched off:\n\n"
+            + active.map { "•  " + $0 }.joined(separator: "\n")
+            + "\n\nKeyboard tiling and the green window button keep working. You can switch them back on there at any time."
+        alert.addButton(withTitle: "Turn Off")
+        alert.addButton(withTitle: "Keep Both")
+        let response = alert.runModal()
+        defaults.set(true, forKey: AppDelegate.tilingPromptAnsweredKey)
+        if response == .alertFirstButtonReturn {
+            SystemTiling.disable()
+            settingsModel.systemEdgeTilingOn = SystemTiling.isEnabled
+        }
+    }
+
     private func setLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
@@ -235,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showSettings() {
         settingsModel.launchAtLogin = SMAppService.mainApp.status == .enabled
-        settingsModel.systemEdgeTilingOn = SystemTiling.edgeDragEnabled
+        settingsModel.systemEdgeTilingOn = SystemTiling.isEnabled
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: settingsModel)))
             window.title = "Snaply Settings"
@@ -276,6 +305,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if configProblem != nil {
             menu.addItem(ActionItem("⚠︎ Problem with config.json…") { [weak self] in self?.showSettings() })
+            menu.addItem(.separator())
+        }
+        if trusted, SystemTiling.isEnabled {
+            menu.addItem(ActionItem("⚠︎ macOS tiling is on and competes with Snaply…") { [weak self] in self?.showSettings() })
             menu.addItem(.separator())
         }
 

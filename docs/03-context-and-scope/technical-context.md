@@ -39,7 +39,7 @@ flowchart TB
 | Carbon `RegisterEventHotKey` | Global shortcuts | None | Only the registered combinations are delivered. |
 | `SMAppService.mainApp` | Launch at login | None (visible under Login Items) | |
 | `tccutil reset Accessibility com.deverlabs.snaply` | "Reset Entry" button when a stale grant blocks the app | None | Affects only Snaply's own entry. |
-| `CFPreferences` for `com.apple.WindowManager` | Reading whether macOS edge tiling is on; switching it off when the user clicks *Turn Off* in Settings | None | Only the keys `EnableTilingByEdgeDrag` and `EnableTopTilingByEdgeDrag`. |
+| `CFPreferences` for `com.apple.WindowManager` | Reading whether macOS drag tiling is on; switching it off when the user chooses *Turn Off* | None | Only the keys `EnableTilingByEdgeDrag`, `EnableTopTilingByEdgeDrag` and `EnableTilingOptionAccelerator`. |
 | File system | `config.json` | None | Watched with a `DispatchSource` on the folder. |
 
 No sockets, no XPC services of its own, no helper processes, no private APIs.

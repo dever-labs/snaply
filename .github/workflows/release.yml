@@ -110,8 +110,16 @@ jobs:
           mkdir -p tap/Casks
           scripts/generate-cask.sh "$VERSION" "$SHA" > tap/Casks/snaply.rb
           cd tap
+          # List Snaply in the tap's README the first time it is published.
+          if ! grep -q 'Casks/snaply.rb' README.md; then
+            ROW='| [`snaply`](Casks/snaply.rb) | Snap windows into custom zones by dragging or with shortcuts |'
+            LAST="$(grep -n '^| \[`' README.md | tail -1 | cut -d: -f1)"
+            if [ -n "$LAST" ]; then
+              awk -v n="$LAST" -v row="$ROW" '{print} NR==n {print row}' README.md > README.tmp && mv README.tmp README.md
+            fi
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Casks/snaply.rb
+          git add Casks/snaply.rb README.md
           git commit -m "chore: bump snaply to ${VERSION}"
           git push

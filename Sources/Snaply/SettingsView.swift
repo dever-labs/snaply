@@ -72,12 +72,12 @@ struct SettingsView: View {
             if model.systemEdgeTilingOn {
                 Section("macOS Window Tiling") {
                     Label(
-                        "macOS also tiles windows that are dragged to a screen edge or the menu bar. When a zone touches that edge, the two can compete on release.",
+                        "macOS also tiles windows that are dragged to a screen edge or the menu bar, or dragged with ⌥ held. It shows its own preview and moves the window first, so the two compete.",
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .foregroundStyle(.orange)
                     HStack {
-                        Text("Snaply puts the window back, but turning the macOS feature off avoids the flicker. You can turn it on again in System Settings → Desktop & Dock.")
+                        Text("Turn the macOS drag tiling off to let Snaply handle drags alone. You can turn it on again in System Settings → Desktop & Dock.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Spacer()

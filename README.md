@@ -143,7 +143,7 @@ Zone coordinates are fractions of the display's usable area, measured from the t
 macOS ties the permission to one exact build of an app, and can keep a stale entry after an update. Click **Reset Entry** in Snaply's permission window, then switch Snaply on again.
 
 **The window jumps to a half or quarter of the screen before settling in the zone.**
-That is macOS' own tiling reacting to the same drop at a screen edge. Snaply puts the window back; to stop the two from competing, open Snaply's Settings and choose **Turn Off** under *macOS Window Tiling* (or switch off *Drag windows to screen edges to tile* in System Settings → Desktop & Dock).
+That is macOS' own tiling reacting to the same drag — at a screen edge, at the menu bar, or whenever ⌥ is held. Snaply asks once whether to switch it off; if you kept it, open Snaply's Settings and choose **Turn Off** under *macOS Window Tiling*, or switch off the three drag options under *Tiled windows* in System Settings → Desktop & Dock.
 
 **A shortcut does nothing.**
 Another app may own that key combination — Settings lists the ones Snaply could not register. A beep means there is no zone with that number on the window's display, or the window is in full screen.
