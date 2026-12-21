@@ -88,6 +88,30 @@ enum WindowServer {
 enum Accessibility {
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
+    /// True once macOS has turned a call down for lack of access. The trusted
+    /// answer above can stay "yes" for a running process whose access no
+    /// longer works, so the calls themselves are the only reliable signal.
+    private(set) static var refused = false
+    /// Called on the main queue the first time a call is refused.
+    static var onRefused: (() -> Void)?
+
+    /// Every Accessibility call reports its result here.
+    static func note(_ error: AXError) {
+        guard error == .apiDisabled, !refused else { return }
+        refused = true
+        DispatchQueue.main.async { onRefused?() }
+    }
+
+    /// Makes one harmless call to see whether access really works.
+    @discardableResult
+    static func probe() -> Bool {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(
+            AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString, &value)
+        refused = error == .apiDisabled
+        return !refused
+    }
+
     /// Asks macOS to list the app under Privacy & Security > Accessibility.
     static func requestTrust() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
@@ -176,13 +200,13 @@ struct AXWindow {
     func setSize(_ size: CGSize) {
         var value = size
         guard let boxed = AXValueCreate(.cgSize, &value) else { return }
-        AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, boxed)
+        Accessibility.note(AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, boxed))
     }
 
     func setPosition(_ point: CGPoint) {
         var value = point
         guard let boxed = AXValueCreate(.cgPoint, &value) else { return }
-        AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, boxed)
+        Accessibility.note(AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, boxed))
     }
 
     // MARK: Attribute helpers
@@ -198,8 +222,9 @@ struct AXWindow {
 
     private static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value
+        let error = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        Accessibility.note(error)
+        return error == .success ? value : nil
     }
 
     private static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {

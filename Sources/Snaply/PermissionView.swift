@@ -4,8 +4,11 @@ import SwiftUI
 /// Shown until Snaply has Accessibility access, which macOS requires for
 /// moving other apps' windows.
 struct PermissionView: View {
+    /// macOS lists Snaply as allowed but refuses its calls.
+    var stale = false
     var openSettings: () -> Void
     var resetPermission: () -> Void
+    var restart: () -> Void = {}
     var quit: () -> Void
 
     var body: some View {
@@ -15,18 +18,29 @@ struct PermissionView: View {
                     .font(.system(size: 34))
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Snaply needs Accessibility access")
+                    Text(stale ? "Snaply's Accessibility access stopped working" : "Snaply needs Accessibility access")
                         .font(.title3.weight(.semibold))
-                    Text("macOS only lets apps move and resize other apps' windows with this permission.")
+                    Text(
+                        stale
+                            ? "macOS lists Snaply as allowed but refuses its requests, so windows can no longer be snapped. This happens when the app was updated or replaced while it was running."
+                            : "macOS only lets apps move and resize other apps' windows with this permission.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Open Privacy & Security → Accessibility", systemImage: "1.circle")
-                Label("Turn on Snaply in the list", systemImage: "2.circle")
-                Label("This window closes by itself once access is granted", systemImage: "3.circle")
+            if stale {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Restart Snaply. That alone is often enough", systemImage: "1.circle")
+                    Label("Still here? Reset the entry, then turn Snaply on again in the list", systemImage: "2.circle")
+                    Label("This window closes by itself once access works", systemImage: "3.circle")
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Open Privacy & Security → Accessibility", systemImage: "1.circle")
+                    Label("Turn on Snaply in the list", systemImage: "2.circle")
+                    Label("This window closes by itself once access is granted", systemImage: "3.circle")
+                }
             }
 
             HStack {
@@ -45,8 +59,13 @@ struct PermissionView: View {
                 Button("Quit Snaply", action: quit)
                 Spacer()
                 Button("Reset Entry", action: resetPermission)
-                Button("Open Accessibility Settings", action: openSettings)
-                    .keyboardShortcut(.defaultAction)
+                if stale {
+                    Button("Restart Snaply", action: restart)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Open Accessibility Settings", action: openSettings)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
         .padding(20)
@@ -61,6 +80,16 @@ enum PermissionActions {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// Starts a fresh copy of the app and ends this one.
+    static func restart() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        process.arguments = ["-n", Bundle.main.bundlePath]
+        try? process.run()
+        process.waitUntilExit()
+        NSApp.terminate(nil)
     }
 
     /// Drops this app's own Accessibility entry so a stale one from an older

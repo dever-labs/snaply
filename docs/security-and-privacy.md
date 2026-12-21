@@ -15,7 +15,7 @@ Snaply asks for Accessibility access, one of the most powerful permissions on ma
 | Change or block input | **Not possible:** global monitors receive copies |
 | See screen content | **No.** No Screen Recording permission; window titles are never requested |
 
-All Accessibility calls are in one file, `Sources/Snaply/Platform.swift`. The attributes touched are `AXFocusedWindow`, `AXMainWindow`, `AXWindows`, `AXRole`, `AXPosition`, `AXSize`, `AXFullScreen` and `AXEnhancedUserInterface`.
+All Accessibility calls are in one file, `Sources/Snaply/Platform.swift`. The attributes touched are `AXFocusedApplication` (only to check that access works), `AXFocusedWindow`, `AXMainWindow`, `AXWindows`, `AXRole`, `AXPosition`, `AXSize`, `AXFullScreen` and `AXEnhancedUserInterface`.
 
 ## Data
 
@@ -38,7 +38,7 @@ Only when you choose **Turn Off** in the macOS tiling question or in Settings: t
 |---|---|
 | A crafted `config.json` | Decoded into fixed types and sanitized. It holds no paths, commands or code; the worst case is odd zones. |
 | Dependencies | None beyond Apple frameworks. |
-| Subprocesses | One, when you click *Reset Entry*: `/usr/bin/tccutil reset Accessibility com.deverlabs.snaply`, with a fixed path and arguments. |
+| Subprocesses | Two, each only on a click, with fixed paths and arguments. *Reset Entry*: `/usr/bin/tccutil reset Accessibility com.deverlabs.snaply`. *Restart Snaply*: `/usr/bin/open -n` with the app's own path. |
 | Privilege | Runs as you. No root, no helper tool, no entitlements. Hardened runtime is on. |
 | Sandbox | Off — unavoidable for a tool that moves other apps' windows. |
 

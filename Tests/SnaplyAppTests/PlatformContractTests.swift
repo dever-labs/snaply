@@ -90,4 +90,11 @@ final class PlatformContractTests: XCTestCase {
         XCTAssertNotNil(manager.register(modifiers: [.shift]))
         XCTAssertNotNil(manager.register(modifiers: []))
     }
+
+    /// The check Snaply uses to notice access that is listed but no longer works.
+    func testAccessProbeSucceedsWhenAccessIsGranted() throws {
+        try E2E.checkPreconditions()
+        XCTAssertTrue(Accessibility.probe(), "A harmless Accessibility call was refused although the process is trusted.")
+        XCTAssertFalse(Accessibility.refused)
+    }
 }
