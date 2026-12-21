@@ -1,13 +1,56 @@
 # Snaply
 
-Snap macOS windows into zones you define — by dragging with a key held, or with a shortcut per zone. Inspired by FancyZones in PowerToys.
+> Snap macOS windows into zones you design yourself — drag with a key held, or press a shortcut per zone. FancyZones for the Mac.
 
-- **Drag to snap:** hold ⇧ Shift while dragging a window, drop it on a zone. Drop on a border to span two zones.
-- **Shortcut per zone:** every zone has a number. ⌃⌥1 … ⌃⌥9 sends the focused window there; ⌃⌥→ / ⌃⌥← cycle.
-- **Your own zones:** a full-screen editor to draw, move, resize, split and number zones freely. Zones tile: drag a divider and the zones on both sides resize together. Overlapping zones are an opt-in per layout.
-- **Per display:** each monitor remembers its layout. A zone can be locked to a width in points so it is the same size on every ultrawide.
-- **Background agent:** lives in the menu bar, no Dock icon, optional launch at login.
-- **Plain JSON config**, reloaded live. No network access, no dependencies, no private APIs.
+[![CI](https://github.com/dever-labs/snaply/actions/workflows/ci.yml/badge.svg)](https://github.com/dever-labs/snaply/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Release](https://img.shields.io/github/v/release/dever-labs/snaply)
+
+![An ultrawide display divided into four numbered zones, the centre one highlighted](docs/assets/zones.svg)
+
+---
+
+## What is Snaply?
+
+Snaply is a small menu bar app that puts windows exactly where you want them. You define **zones** on each display; a window goes into a zone when you drop it there or press that zone's number.
+
+It is built for people who know FancyZones from PowerToys on Windows and miss it on macOS — and who are tired of window tools that end up in a broken state. Snaply only watches input and never sits in its path, so it cannot slow down or swallow your mouse and keyboard, and it keeps working when an app or a config file misbehaves.
+
+---
+
+## Features
+
+### Snap by dragging
+- Hold **⇧ Shift** while dragging any window: your zones appear on every display
+- Release over a zone and the window fills it
+- Release on the border between zones to **span** them
+- Let go of Shift before the mouse to cancel
+- Drag a snapped window away and it gets its previous size back
+
+### Snap from the keyboard
+- Every zone has a **number**
+- **⌃⌥1 … ⌃⌥9** sends the focused window to that zone
+- **⌃⌥→ / ⌃⌥←** moves it to the next / previous zone
+
+### Zones the way you want them
+- Full-screen editor on the display itself: **draw, move, resize, split, renumber, delete**
+- Zones **tile**: drag a divider and the zones on both sides resize together
+- Edges stick to other zones and to halves, thirds and quarters
+- Start from a template — Full Screen, columns, rows, grids, Main + Stack, Ultrawide — or from nothing
+- Overlapping or nested zones are available as a per-layout option
+
+### Made for more than one monitor
+- Each physical display **remembers its own layout**, also after unplugging
+- A display Snaply has not seen before gets a sensible default for its shape
+- **Lock Width** keeps a zone at a fixed width in points, so your main zone is the same size on every ultrawide; on a smaller screen the layout falls back to its proportions
+
+### Stays out of the way
+- Menu bar only: no Dock icon, no main window, optional launch at login
+- One readable **JSON config**, reloaded live when you edit it
+- **No network access, no telemetry, no third-party dependencies, no private APIs**
+
+---
 
 ## Install
 
@@ -15,26 +58,117 @@ Snap macOS windows into zones you define — by dragging with a key held, or wit
 brew install dever-labs/tap/snaply
 ```
 
-Start Snaply from Applications and grant **Accessibility** access when asked (System Settings → Privacy & Security → Accessibility). macOS requires it for any app that moves other apps' windows; [what Snaply does with it](docs/08-crosscutting-concepts/security-and-privacy.md) is documented in full.
+Requires macOS 13 (Ventura) or later, Apple silicon or Intel.
 
-## Use
+### First launch
+
+1. Open **Snaply** from Applications. Its icon appears in the menu bar.
+2. Grant **Accessibility** access when asked: *System Settings → Privacy & Security → Accessibility → Snaply*. The window closes by itself once access is granted.
+3. Optional: menu bar icon → **Settings…** → **Launch at login**.
+
+macOS requires Accessibility access for any app that moves another app's windows. See [Privacy](#privacy) for exactly what Snaply does with it.
+
+---
+
+## Using Snaply
 
 | Do this | To |
 |---|---|
 | ⇧ + drag a window | Show zones; release over one to snap |
 | ⌃⌥1 … ⌃⌥9 | Move the focused window to zone 1 … 9 |
 | ⌃⌥→ / ⌃⌥← | Next / previous zone |
-| Menu bar icon → a layout | Switch layout for a display |
-| Menu bar icon → Edit "…"… / New Layout… | Open the zone editor |
-| Menu bar icon → Settings… | Trigger key, shortcut modifiers, gap, launch at login |
+| Menu bar icon → a layout name | Switch the layout of a display |
+| Menu bar icon → **Edit "…"…** or **New Layout…** | Open the zone editor |
+| Menu bar icon → **Settings…** | Trigger key, shortcut modifiers, gap, launch at login |
 
-### Making your own zones
+The trigger key and the shortcut modifiers can be changed in Settings.
 
-In the editor: drag on empty space to draw a zone, drag a zone to move it, drag its edges to resize. **Split** cuts the selected zone into halves, **1–9** renumbers it, **⌫** deletes it, **Lock Width** pins its width in points. Dragging an edge that zones share resizes all of them together; tick **Allow overlapping zones** if you want zones on top of or inside each other. Edges stick to other zones and to halves, thirds and quarters. Start from a template (Full Screen, columns, rows, grids, Ultrawide, …) or from nothing.
+### Designing your own zones
 
-Config lives at `~/Library/Application Support/Snaply/config.json` — see [configuration](docs/08-crosscutting-concepts/configuration.md).
+Open the editor from the menu bar icon. It covers the display, so you edit zones at their real size.
+
+| In the editor | Does |
+|---|---|
+| Drag on empty space | Draws a new zone |
+| Drag a zone | Moves it |
+| Drag an edge or corner | Resizes it — and every zone sharing that edge |
+| **Split ◫** / **Split ⊟** | Cuts the selected zone into left/right or top/bottom halves |
+| **1 – 9** | Renumbers the selected zone (swaps if the number is taken) |
+| **Lock Width** | Pins the selected zone's width in points |
+| **⌫** | Deletes the selected zone |
+| **Start from Template** | Replaces the zones with a ready-made layout |
+| **⏎** or **⌘S** / **esc** | Save / cancel |
+
+A few layouts and how to get them:
+
+- **Two halves:** *Full Screen* → select the zone → *Split ◫* (side by side) or *Split ⊟* (stacked)
+- **Large left, two stacked right:** *Full Screen* → *Split ◫* → select the right half → *Split ⊟* → drag the dividers
+- **Medium · large · two small (ultrawide):** template *Ultrawide*, adjust the dividers, select the centre zone and *Lock Width*
+
+More in [creating and editing zones](docs/06-runtime-view/zone-editing.md) and [displays and switching monitors](docs/08-crosscutting-concepts/displays-and-monitor-switching.md).
+
+---
+
+## Configuration
+
+Everything is stored in `~/Library/Application Support/Snaply/config.json` (menu bar icon → **Reveal Config File**). Edits are picked up as soon as you save; a file with a mistake in it is reported and never overwritten.
+
+```json
+{
+  "dragModifier": "shift",
+  "hotkeyModifiers": ["control", "option"],
+  "gap": 8,
+  "layouts": [
+    {
+      "id": "desk",
+      "name": "Desk",
+      "zones": [
+        { "id": 1, "x": 0,    "y": 0,   "width": 0.3,  "height": 1 },
+        { "id": 2, "x": 0.3,  "y": 0,   "width": 0.45, "height": 1, "fixedWidth": 1720 },
+        { "id": 3, "x": 0.75, "y": 0,   "width": 0.25, "height": 0.5 },
+        { "id": 4, "x": 0.75, "y": 0.5, "width": 0.25, "height": 0.5 }
+      ]
+    }
+  ]
+}
+```
+
+Zone coordinates are fractions of the display's usable area, measured from the top-left. Every key is optional. Full reference: [configuration](docs/08-crosscutting-concepts/configuration.md).
+
+---
+
+## Troubleshooting
+
+**Snaply is switched on under Accessibility but still asks for access.**
+macOS ties the permission to one exact build of an app, and can keep a stale entry after an update. Click **Reset Entry** in Snaply's permission window, then switch Snaply on again.
+
+**The window jumps to a half or quarter of the screen before settling in the zone.**
+That is macOS' own tiling reacting to the same drop at a screen edge. Snaply puts the window back; to stop the two from competing, open Snaply's Settings and choose **Turn Off** under *macOS Window Tiling* (or switch off *Drag windows to screen edges to tile* in System Settings → Desktop & Dock).
+
+**A shortcut does nothing.**
+Another app may own that key combination — Settings lists the ones Snaply could not register. A beep means there is no zone with that number on the window's display, or the window is in full screen.
+
+**A window does not fill its zone exactly.**
+Some windows have a minimum or fixed size. Snaply keeps them anchored to the zone and on screen rather than forcing them.
+
+---
+
+## Privacy
+
+Accessibility access is powerful, so this is spelled out:
+
+- Snaply reads **position, size, role and full-screen state** of windows, and sets position and size. Nothing else: no window titles, no text, no screen content.
+- It **does not see what you type.** Shortcuts are registered with the system, which delivers only those combinations. While dragging it observes mouse buttons and modifier keys only.
+- It **cannot delay, block or change** your input.
+- It makes **no network connections** and writes nothing but its config file.
+
+The full account, including the list of system interfaces used, is in [security and privacy](docs/08-crosscutting-concepts/security-and-privacy.md).
+
+---
 
 ## Build from source
+
+Needs macOS 13+ and Xcode or the Swift toolchain (Swift 5.9 or later).
 
 ```bash
 swift test
@@ -48,12 +182,27 @@ scripts/build-app.sh
 open dist/Snaply.app
 ```
 
-More in [local development](docs/07-deployment-view/local-development.md).
+See [local development](docs/07-deployment-view/local-development.md) for signing options and why a locally rebuilt app needs its Accessibility permission granted again.
+
+---
 
 ## Documentation
 
-Architecture docs follow arc42 and live in [`docs/`](docs/README.md): goals, context, building blocks, runtime flows, deployment, security, decisions, risks.
+Architecture documentation follows [arc42](https://arc42.org) and lives in [`docs/`](docs/README.md):
+
+| | |
+|---|---|
+| [Goals and requirements](docs/01-introduction-and-goals/) | [Runtime flows](docs/06-runtime-view/) |
+| [Context and scope](docs/03-context-and-scope/) | [Deployment and release](docs/07-deployment-view/) |
+| [Solution strategy](docs/04-solution-strategy/) | [Crosscutting concepts](docs/08-crosscutting-concepts/) |
+| [Building blocks](docs/05-building-block-view/) | [Architecture decisions](docs/09-architecture-decisions/) |
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:` …), which is what drives the changelog and version numbers. Logic that can live without AppKit belongs in `SnaplyCore` with a unit test; please run `swift test` before opening a pull request.
 
 ## License
 
-MIT
+[MIT](LICENSE)
