@@ -201,7 +201,9 @@ Architecture documentation follows [arc42](https://arc42.org) and lives in [`doc
 
 ## Contributing
 
-Issues and pull requests are welcome. Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:` …), which is what drives the changelog and version numbers. Logic that can live without AppKit belongs in `SnaplyCore` with a unit test; please run `swift test` before opening a pull request.
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, where code belongs and the commit format. Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Found a security problem? Please report it privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
