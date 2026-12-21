@@ -54,7 +54,9 @@ jobs:
       # PROOF ONLY: break "next zone" on one runner so the failure path runs.
       - name: Plant a bug
         if: matrix.os == 'macos-15'
-        run: sed -i '' 's/in: placed, step: 1)/in: placed, step: -1)/' Sources/Snaply/SnapEngine.swift && git diff --stat
+        run: |
+          sed -i '' 's/in: placed, step: 1)/in: placed, step: -1)/' Sources/Snaply/SnapEngine.swift
+          git diff --stat
 
       - name: Build
         run: swift build --build-tests
