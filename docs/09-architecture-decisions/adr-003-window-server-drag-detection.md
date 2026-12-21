@@ -10,7 +10,7 @@ A mouse drag is not necessarily a window drag: it can be text selection, a slide
 
 ## Decision
 
-Option 3. At the first drag event, record every normal window under the mouse-down point with its bounds. Sample (at most every 40 ms, and only while the answer matters) until one has a changed origin and unchanged size: that window is moving. Use Accessibility only at mouse-up, to set the frame.
+Option 3. At mouse-down, record every normal window under the pointer with its bounds. Sample (at most once per frame, 16 ms, and only while the answer matters) until one has a changed origin and unchanged size: that window is moving. Use Accessibility only at mouse-up, to set the frame.
 
 To map the window server's window to an AX element without the private `_AXUIElementGetWindow`, match by owner pid and frame, falling back to the app's focused window.
 
