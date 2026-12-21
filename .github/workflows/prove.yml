@@ -1,0 +1,53 @@
+name: Prove the tests (temporary)
+
+on:
+  pull_request:
+    paths: [.github/workflows/prove.yml, scripts/prove-mutants.py]
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    name: Planted bugs · ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SNAPLY_E2E: required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift build --build-tests
+      - run: python3 scripts/prove-mutants.py
+
+  repeat:
+    name: Repeat x12 · ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      SNAPLY_E2E: required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift build --build-tests
+      - run: |
+          fails=0
+          for i in $(seq 1 12); do
+            if swift test --skip-build --filter SnaplyAppTests > "run-$i.log" 2>&1; then
+              echo "REPEAT $i ok"
+            else
+              fails=$((fails+1)); echo "REPEAT $i FAILED"; grep -E "error: -\[" "run-$i.log" | sed -E 's|^.*/Tests/|Tests/|' | cut -c1-400
+            fi
+          done
+          echo "REPEAT SUMMARY failures=$fails of 12"
+          [ "$fails" -eq 0 ]
