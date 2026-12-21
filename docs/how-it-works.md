@@ -85,6 +85,7 @@ sequenceDiagram
 Things worth knowing:
 
 - **Zones appear on the first frame of the move.** Candidates are noted at mouse-down, the overlay windows are kept between drags, and giving a snapped window its old size back is queued until after the zones are drawn.
+- **A resize during a drag is done once.** macOS clips a resize at the display edge, and during a drag an app is behind on where its window is: a resize puts the window back at that older position. So a window leaving a zone gets its old size back once, when it starts to move; whatever did not fit (a zone at the right or bottom edge) is restored after the drop, not by retrying under the pointer.
 - **Other drags cost almost nothing.** Each mouse press is one window-list query. Sampling continues only while the trigger key is held or a snapped window is under the pointer, and stops once the pointer has moved 24 pt without a window following.
 - **All windows under the pointer are candidates,** so an invisible helper window on top of the real one does not defeat detection.
 - **Dropping on a border spans both zones.** The selected zones are the smallest zone under the pointer plus any zone within a few points of it; the window gets their bounding rectangle.

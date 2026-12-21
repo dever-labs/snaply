@@ -55,7 +55,7 @@ There are two suites.
 
 | Test class | Checks |
 |---|---|
-| `WindowTests` | Setting and reading a frame; the window server agreeing with Accessibility; snapping into each zone; shortcut actions on the focused window; a window that refuses the size; a real ⇧-drag showing zones and snapping on release; a drag without the key only moving the window; dragging a snapped window away restoring its size |
+| `WindowTests` | Setting and reading a frame; the window server agreeing with Accessibility; snapping into each zone; shortcut actions on the focused window; a window that refuses the size; a real ⇧-drag showing zones and snapping on release; a drag without the key only moving the window; dragging a snapped window away restoring its size: during the drag, after a zone-to-zone move, out of a zone at the display edge, and after being dropped back into one |
 | `PlatformContractTests` | What Snaply assumes about macOS: the window-list fields, display UUIDs, how the macOS tiling settings are stored and that switching them off is read back, shortcuts registering and firing |
 
 They need Accessibility for the process running them. Without it they are **skipped**, so a plain `swift test` on your Mac runs the unit tests and reports the rest as skipped. To run them locally:
@@ -80,6 +80,16 @@ A failing `PlatformContractTests` check names the assumption that broke; a faili
 
 The newest macOS usually has no hosted runner for a while, and betas never do. On such a Mac, `scripts/e2e.sh` is the check.
 
+### How the tests were checked
+
+A test that cannot fail proves nothing, so the end-to-end tests were themselves tested before they were trusted:
+
+- **Planted bugs.** 23 bugs were planted in the app code one at a time (window moved but not resized, trigger key inverted, no snap on release, next and previous swapped, size not restored, and so on). The suite failed for every one, on macOS 15 and 26. A 24th, renaming one of the macOS tiling settings, passes as expected: no test can tell whether macOS still honours a setting.
+- **Repeats.** The whole suite ran 18 times in a row on each macOS version without a single failure.
+- **The failure report.** A run with one planted failure produced the issue text with the failing checks per macOS version.
+
+The first round was worth it: it found a real bug (a window leaving a zone at the display edge did not get its width back), one test that passed for the wrong reason, and three planted bugs nothing noticed. When adding app behaviour, plant the obvious bug and see that a test fails.
+
 ## Manual test checklist
 
 On a build with Accessibility granted.
@@ -94,7 +104,7 @@ On a build with Accessibility granted.
 - [ ] Release on the border between two zones: the window spans both.
 - [ ] Release ⇧ before the mouse: nothing happens, the overlay disappears.
 - [ ] Press ⇧ only after starting the drag: zones appear.
-- [ ] Drag a snapped window away without ⇧: it gets its old size back.
+- [ ] Drag a snapped window away without ⇧: it gets its old size back. From a zone at the right edge, the width comes back when you drop it.
 - [ ] ⇧ + drag-selecting text or resizing a window: no overlay.
 - [ ] Repeat with Safari, a Chromium browser, an Electron app, Terminal and a fixed-size window (System Settings).
 
