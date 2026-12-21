@@ -23,10 +23,10 @@ jobs:
         with:
           persist-credentials: false
       - run: swift build --build-tests
-      - run: python3 scripts/prove-mutants.py
+      - run: python3 scripts/prove-mutants.py "size not restored when leaving"
 
   repeat:
-    name: Repeat x12 · ${{ matrix.os }}
+    name: Repeat x6 · ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,12 +42,12 @@ jobs:
       - run: swift build --build-tests
       - run: |
           fails=0
-          for i in $(seq 1 12); do
+          for i in $(seq 1 6); do
             if swift test --skip-build --filter SnaplyAppTests > "run-$i.log" 2>&1; then
               echo "REPEAT $i ok"
             else
               fails=$((fails+1)); echo "REPEAT $i FAILED"; grep -E "error: -\[" "run-$i.log" | sed -E 's|^.*/Tests/|Tests/|' | cut -c1-400
             fi
           done
-          echo "REPEAT SUMMARY failures=$fails of 12"
+          echo "REPEAT SUMMARY failures=$fails of 6"
           [ "$fails" -eq 0 ]

@@ -62,6 +62,8 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
 
 rows, bad = [], 0
+if len(sys.argv) > 1:
+    MUTANTS = [m for m in MUTANTS if sys.argv[1] in m[0]]
 run(["swift", "build", "--build-tests"])
 baseline = run(["swift", "test", "--skip-build", "--filter", "SnaplyAppTests"])
 if baseline.returncode != 0:
