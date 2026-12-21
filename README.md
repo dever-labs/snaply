@@ -58,6 +58,12 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 brew install dever-labs/tap/snaply
 ```
 
+Homebrew 7 and later only loads casks from taps you have trusted. If the install is refused with "untrusted tap", trust this cask and run the install again:
+
+```bash
+brew trust --cask dever-labs/tap/snaply
+```
+
 Requires macOS 13 (Ventura) or later, Apple silicon or Intel.
 
 ### First launch
