@@ -27,10 +27,13 @@ open dist/Snaply.app
 ```
 Sources/SnaplyCore/     pure logic, unit tested
 Sources/Snaply/         the app
+Sources/SnaplyMain/     the executable: one line that starts the app
+Sources/SnaplyTestWindow/  a plain window for the end-to-end tests
 Tests/SnaplyCoreTests/  unit tests
+Tests/SnaplyAppTests/   end-to-end tests against real windows
 Resources/              Info.plist template, icon
-scripts/                build-app.sh, generate-cask.sh, gh-app-token.py, make-icon.swift
-.github/workflows/      ci, release-please, release
+scripts/                build-app.sh, e2e.sh, generate-cask.sh, gh-app-token.py, make-icon.swift
+.github/workflows/      ci, macos-compat, release-please, release
 ```
 
 `swift run Snaply` works for a quick check, but without a bundle the Accessibility permission belongs to the terminal and launch at login is unavailable. Prefer the bundle.
@@ -44,9 +47,48 @@ macOS ties the permission to the app's signature, and an ad-hoc signature is dif
 
 ## Tests
 
-`swift test` covers `SnaplyCore`: zone placement and gaps, locked widths, hit testing and spanning, display selection, next / previous, windows that refuse a size, the editor's tiling rules, and config loading, repair, backup and file watching. CI runs the tests and builds the app bundle on every push and pull request.
+There are two suites.
 
-The app target is **not** covered: it talks to live macOS services and needs a granted permission, which a CI runner does not have. That is why decisions live in the core. Changes to the app target are checked by hand.
+**Unit tests** (`Tests/SnaplyCoreTests`) cover the pure logic: zone placement and gaps, locked widths, hit testing and spanning, display selection, next / previous, windows that refuse a size, the editor's tiling rules, and config loading, repair, backup and file watching. They run anywhere, in under a second.
+
+**End-to-end tests** (`Tests/SnaplyAppTests`) drive the real thing: they start a small window in its own process (`SnaplyTestWindow`) and use Snaply's own code on it.
+
+| Test class | Checks |
+|---|---|
+| `WindowTests` | Setting and reading a frame; the window server agreeing with Accessibility; snapping into each zone; shortcut actions on the focused window; a window that refuses the size; a real ⇧-drag showing zones and snapping on release; a drag without the key only moving the window; dragging a snapped window away restoring its size: during the drag, after a zone-to-zone move, out of a zone at the display edge, and after being dropped back into one |
+| `PlatformContractTests` | What Snaply assumes about macOS: the window-list fields, display UUIDs, how the macOS tiling settings are stored and that switching them off is read back, shortcuts registering and firing |
+
+They need Accessibility for the process running them. Without it they are **skipped**, so a plain `swift test` on your Mac runs the unit tests and reports the rest as skipped. To run them locally:
+
+```bash
+scripts/e2e.sh
+```
+
+Quit Snaply first, give your terminal Accessibility access, and leave the mouse and keyboard alone while it runs: the tests move the pointer, drag a window and press shortcuts.
+
+Not covered by any test: the menu, Settings, the permission window, the zone editor's mouse handling, and more than one display. Those are still checked by hand with the list below.
+
+## Catching macOS changes
+
+`.github/workflows/macos-compat.yml` runs the end-to-end tests on every macOS version GitHub has a runner for (currently 15 and 26). GitHub's runners have Accessibility granted, which is what makes this possible.
+
+- **On pull requests and pushes** it guards changes to the app.
+- **Every Monday** it guards against macOS itself. Runner images are updated weekly, so a macOS update that changes something Snaply relies on fails that run. The run then opens an issue labelled `macos-compat` (or comments on the open one) with the failing checks per macOS version; the log and a screenshot are attached to the run.
+- **Every Monday** it also looks for a newer `macos-NN` runner and opens an issue asking to add it.
+
+A failing `PlatformContractTests` check names the assumption that broke; a failing `WindowTests` check with the contract tests green points at behaviour rather than an interface.
+
+The newest macOS usually has no hosted runner for a while, and betas never do. On such a Mac, `scripts/e2e.sh` is the check.
+
+### How the tests were checked
+
+A test that cannot fail proves nothing, so the end-to-end tests were themselves tested before they were trusted:
+
+- **Planted bugs.** 23 bugs were planted in the app code one at a time (window moved but not resized, trigger key inverted, no snap on release, next and previous swapped, size not restored, and so on). The suite failed for every one, on macOS 15 and 26. A 24th, renaming one of the macOS tiling settings, passes as expected: no test can tell whether macOS still honours a setting.
+- **Repeats.** The whole suite ran 18 times in a row on each macOS version without a single failure.
+- **The failure report.** A run with one planted failure produced the issue text with the failing checks per macOS version.
+
+The first round was worth it: it found a real bug (a window leaving a zone at the display edge did not get its width back), one test that passed for the wrong reason, and three planted bugs nothing noticed. When adding app behaviour, plant the obvious bug and see that a test fails.
 
 ## Manual test checklist
 
@@ -62,7 +104,7 @@ On a build with Accessibility granted.
 - [ ] Release on the border between two zones: the window spans both.
 - [ ] Release ⇧ before the mouse: nothing happens, the overlay disappears.
 - [ ] Press ⇧ only after starting the drag: zones appear.
-- [ ] Drag a snapped window away without ⇧: it gets its old size back.
+- [ ] Drag a snapped window away without ⇧: it gets its old size back. From a zone at the right edge, the width comes back when you drop it.
 - [ ] ⇧ + drag-selecting text or resizing a window: no overlay.
 - [ ] Repeat with Safari, a Chromium browser, an Electron app, Terminal and a fixed-size window (System Settings).
 
@@ -88,7 +130,8 @@ On a build with Accessibility granted.
 
 | Gap | Possible direction |
 |---|---|
-| No automated tests for the app target | A scripted test app driven through the same engine |
+| End-to-end tests do not cover the menu, Settings, the editor or several displays | Extend `Tests/SnaplyAppTests`; a second virtual display for the multi-display cases |
+| No automatic check on the newest macOS until GitHub offers a runner | `scripts/e2e.sh` by hand, or a self-hosted runner |
 | Shortcuts are one modifier set plus fixed keys; zones above 9 have none | A shortcut recorder and per-action bindings |
 | No profiles per monitor combination | See [zones and displays](zones-and-displays.md#not-built-profiles-per-monitor-combination) |
 | No locked height | Mirror the column logic for rows |

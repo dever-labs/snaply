@@ -27,6 +27,16 @@ final class SnapEngine {
     /// Pre-snap sizes, keyed by window server id.
     private var memory: [CGWindowID: Memory] = [:]
 
+    /// A window that left its zone but could not take its old size back yet.
+    private struct PendingRestore {
+        let id: CGWindowID
+        let window: AXWindow
+        let size: CGSize
+    }
+
+    private var pendingRestore: PendingRestore?
+    private var restoreGeneration = 0
+
     func placedZones(on screen: ScreenGeometry) -> [PlacedZone] {
         let layout = config.layout(forDisplay: screen.id, aspectRatio: screen.aspectRatio)
         return Geometry.place(layout, on: screen, gap: config.gap)
@@ -72,7 +82,11 @@ final class SnapEngine {
         let generation = recheckGeneration
         guard let result = window.setFrame(target, within: screen.visibleFrame) else { return }
         if let id = windowID {
-            if let existing = memory[id], Geometry.approximatelyEqual(existing.snappedFrame, current, tolerance: 4) {
+            if let pending = pendingRestore, pending.id == id {
+                // Picked up from a zone and dropped into another before its old size fitted.
+                memory[id] = Memory(originalSize: pending.size, snappedFrame: result)
+                pendingRestore = nil
+            } else if let existing = memory[id], Geometry.approximatelyEqual(existing.snappedFrame, current, tolerance: 4) {
                 // Zone to zone: keep the size from before the first snap.
                 memory[id] = Memory(originalSize: existing.originalSize, snappedFrame: result)
             } else {
@@ -108,6 +122,44 @@ final class SnapEngine {
             let window = AXWindow.find(pid: pid, matching: boundsNow)
         else { return }
         window.setSize(remembered.originalSize)
+        // macOS clips a resize at the edge of the display, so a window leaving
+        // a zone on the right or bottom edge cannot grow back where it is.
+        // Finish the job when it is dropped.
+        if let now = window.frame, !SnapEngine.sameSize(now.size, remembered.originalSize) {
+            pendingRestore = PendingRestore(id: id, window: window, size: remembered.originalSize)
+        }
+    }
+
+    /// The drag ended outside a zone: give the window the rest of its old
+    /// size, now that it is where the user wants it.
+    ///
+    /// Not while it is being dragged. During a drag an app is behind on where
+    /// its window is, and a resize puts the window back at that older
+    /// position, so repeated attempts pull it away from the pointer.
+    func finishRestore() {
+        guard pendingRestore != nil else { return }
+        restoreGeneration += 1
+        let generation = restoreGeneration
+        // Twice: right after the drop the app may still be catching up.
+        let delays = [0.05, 0.3]
+        for delay in delays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { return }
+                if let frame = pending.window.frame, !SnapEngine.sameSize(frame.size, pending.size) {
+                    pending.window.setSize(pending.size)
+                }
+                if delay == delays.last { self.pendingRestore = nil }
+            }
+        }
+    }
+
+    func abandonRestore() {
+        restoreGeneration += 1
+        pendingRestore = nil
+    }
+
+    private static func sameSize(_ a: CGSize, _ b: CGSize) -> Bool {
+        abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 
     private func pruneMemory() {

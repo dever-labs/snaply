@@ -1,0 +1,3 @@
+import SnaplyApp
+
+SnaplyApplication.run()

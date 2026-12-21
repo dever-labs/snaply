@@ -21,7 +21,7 @@ SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 arch_flags=()
 for arch in $ARCHS; do arch_flags+=(--arch "$arch"); done
 
-swift build -c release "${arch_flags[@]}"
+swift build -c release --product Snaply "${arch_flags[@]}"
 BIN_DIR="$(swift build -c release "${arch_flags[@]}" --show-bin-path)"
 
 APP="dist/Snaply.app"

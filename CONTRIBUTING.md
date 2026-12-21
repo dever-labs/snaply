@@ -18,7 +18,7 @@ ARCHS=arm64 scripts/build-app.sh    # build dist/Snaply.app (drop ARCHS for a un
 open dist/Snaply.app                # run it
 ```
 
-Before opening a PR, make sure `swift test` passes and `scripts/build-app.sh` succeeds. GitHub Actions runs both on every pull request.
+Before opening a PR, make sure `swift test` passes and `scripts/build-app.sh` succeeds. GitHub Actions runs both on every pull request, plus the end-to-end tests on each supported macOS version; `scripts/e2e.sh` runs those locally (see [development](docs/development.md#tests)).
 
 **The Accessibility permission during development.** macOS ties the permission to the app's signature, and an ad-hoc signed build gets a new one every time. After each rebuild, click *Reset Entry* in Snaply's permission window and switch Snaply on again — or sign with a stable local certificate so the grant survives. Both are explained in [development](docs/development.md#the-accessibility-permission-while-developing).
 
@@ -29,9 +29,10 @@ Before opening a PR, make sure `swift test` passes and `scripts/build-app.sh` su
 | Zone maths, hit testing, config loading, templates | `Sources/SnaplyCore` — pure logic, no AppKit |
 | Anything that talks to macOS (windows, events, shortcuts, UI) | `Sources/Snaply` |
 | Unit tests | `Tests/SnaplyCoreTests` |
+| End-to-end tests (real windows) | `Tests/SnaplyAppTests` |
 | Build, packaging, cask | `scripts/`, `.github/workflows/` |
 
-The rule of thumb: **if it can be written without importing AppKit, it belongs in `SnaplyCore` and gets a unit test.** The app target cannot be tested in CI (it needs a granted permission), so keeping decisions in the core is what keeps Snaply reliable.
+The rule of thumb: **if it can be written without importing AppKit, it belongs in `SnaplyCore` and gets a unit test.** Code that talks to macOS is covered by the end-to-end tests in `Tests/SnaplyAppTests`, which drive a real window; they are slower and cover less, so keeping decisions in the core is what keeps Snaply reliable.
 
 Start with [how it works](docs/how-it-works.md); it covers the modules and the drag-to-snap flow.
 

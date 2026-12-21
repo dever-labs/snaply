@@ -12,7 +12,7 @@ Snaply exists because similar tools end up in broken states. Five ideas keep it 
 
 **3. Shortcuts through the system.** Carbon hot keys: macOS matches the registered combinations and tells Snaply. Snaply never sees ordinary typing, the key is consumed so the focused app does not also get it, and no permission is needed.
 
-**4. Pure core, thin shell.** Every decision — where a zone lands in points, which zone the pointer selects, what to do with a window that refuses its size, how to repair a config file — is a pure function in `SnaplyCore`, with unit tests. The app target only translates between macOS and those functions.
+**4. Pure core, thin shell.** Every decision — where a zone lands in points, which zone the pointer selects, what to do with a window that refuses its size, how to repair a config file — is a pure function in `SnaplyCore`, with unit tests. The app code only translates between macOS and those functions, and is checked by end-to-end tests that drive a real window on each supported macOS version.
 
 **5. No long-lived derived state, and fail soft.** Screens and zone frames are recomputed from `NSScreen` and the config each time they are needed, so nothing can go stale when displays change or the Dock moves. The only state kept across gestures is the pre-snap size of snapped windows. When something is wrong (bad config, missing permission, a shortcut owned by another app) Snaply keeps working with what it has and says why.
 
@@ -52,6 +52,7 @@ flowchart TB
 | `Sources/Snaply/HotkeyManager.swift` | Registers the shortcuts, reports the ones another app owns. |
 | `Sources/Snaply/Overlay.swift`, `ZoneEditor.swift` | The zone overlay during a drag; the full-screen editor. |
 | `Sources/Snaply/AppDelegate.swift` | Composition root. Holds the one authoritative `Config`; `apply(_:persist:)` is the only place it changes. |
+| `Sources/SnaplyMain` | The executable: one line that starts the app. The app code is a library (`SnaplyApp`, in `Sources/Snaply`) so tests can load it. |
 
 The rule: if it can be written without importing AppKit, it belongs in `SnaplyCore` and gets a test.
 
@@ -84,6 +85,7 @@ sequenceDiagram
 Things worth knowing:
 
 - **Zones appear on the first frame of the move.** Candidates are noted at mouse-down, the overlay windows are kept between drags, and giving a snapped window its old size back is queued until after the zones are drawn.
+- **A resize during a drag is done once.** macOS clips a resize at the display edge, and during a drag an app is behind on where its window is: a resize puts the window back at that older position. So a window leaving a zone gets its old size back once, when it starts to move; whatever did not fit (a zone at the right or bottom edge) is restored after the drop, not by retrying under the pointer.
 - **Other drags cost almost nothing.** Each mouse press is one window-list query. Sampling continues only while the trigger key is held or a snapped window is under the pointer, and stops once the pointer has moved 24 pt without a window following.
 - **All windows under the pointer are candidates,** so an invisible helper window on top of the real one does not defeat detection.
 - **Dropping on a border spans both zones.** The selected zones are the smallest zone under the pointer plus any zone within a few points of it; the window gets their bounding rectangle.

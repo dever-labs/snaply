@@ -38,7 +38,7 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `hotkeysEnabled` | bool | Shortcuts on / off |
 | `hotkeyModifiers` | array of modifiers | Combined with 1–9 and ←/→. Must include control, option or command |
 | `gap` | number, 0–64 | Points between zones and at the display edge |
-| `restoreSizeOnUnsnap` | bool | Give a window its old size back when it is dragged out of a zone |
+| `restoreSizeOnUnsnap` | bool | Give a window its old size back when it is dragged out of a zone. A window leaving a zone at the right or bottom edge of the display gets the rest of its size when it is dropped, as far as it fits there |
 | `showOverlayOnAllDisplays` | bool | Show zones on every display during a drag, or only the one under the pointer |
 | `layouts[].id` | string | Unique; referenced by `displayLayouts` |
 | `layouts[].allowOverlap` | bool, default `false` | Editor behaviour only: tiled with linked edges, or free to overlap |
