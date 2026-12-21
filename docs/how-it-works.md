@@ -74,6 +74,8 @@ sequenceDiagram
     end
     alt trigger key held
         Drag->>Ov: show zones, highlight the one under the pointer
+    else drop targets on
+        Drag->>Ov: show a target per zone, the whole zone once the pointer is on its target
     else released
         Drag->>Ov: hide
     end
@@ -89,6 +91,7 @@ Things worth knowing:
 - **Other drags cost almost nothing.** Each mouse press is one window-list query. Sampling continues only while the trigger key is held or a snapped window is under the pointer, and stops once the pointer has moved 24 pt without a window following.
 - **All windows under the pointer are candidates,** so an invisible helper window on top of the real one does not defeat detection.
 - **Dropping on a border spans both zones.** The selected zones are the smallest zone under the pointer plus any zone within a few points of it; the window gets their bounding rectangle.
+- **Drop targets are the keyless way to snap.** With `dropTargets` on, a drag without the trigger key shows a small rectangle in the middle of each zone (30 % of its width and 20 % of its height, within fixed limits). Only a drop with the pointer on one snaps, so ordinary window moves stay ordinary. A target the pointer was already on when the drag began does not count until the pointer has left it: nudging a window whose title bar sits on a target must not snap it. This mode samples the window list on every drag, like `requireModifier: false`.
 - **The rechecks after release** exist because some apps (and macOS itself) position the window once more when the button comes up. A new mouse press or a new snap cancels pending rechecks.
 - **Accessibility is used only at mouse-up.** Mapping the window server's window to an Accessibility element is done by owner process and frame (falling back to the app's focused window), which avoids a private API. Two windows of one app with identical frames could be confused; the result would be snapping its twin.
 

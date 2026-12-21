@@ -65,6 +65,13 @@ struct SettingsView: View {
                     Text("While the trigger key is held").tag(true)
                     Text("On every drag (trigger key hides them)").tag(false)
                 }
+                .disabled(model.config.dropTargets)
+                Toggle("Snap without the trigger key, using drop targets", isOn: model.binding(\.dropTargets))
+                if model.config.dropTargets {
+                    Text("Every window drag shows a small target in the middle of each zone. Drop the window on a target to snap it into that zone; drop it anywhere else to just move it. Holding the trigger key still shows the full zones.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle("Show zones on all displays", isOn: model.binding(\.showOverlayOnAllDisplays))
                 Toggle("Restore a window's size when it is dragged out of a zone", isOn: model.binding(\.restoreSizeOnUnsnap))
             }

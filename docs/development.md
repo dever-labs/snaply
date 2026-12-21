@@ -49,13 +49,13 @@ macOS ties the permission to the app's signature, and an ad-hoc signature is dif
 
 There are two suites.
 
-**Unit tests** (`Tests/SnaplyCoreTests`) cover the pure logic: zone placement and gaps, locked widths, hit testing and spanning, display selection, next / previous, windows that refuse a size, the editor's tiling rules, and config loading, repair, backup and file watching. They run anywhere, in under a second.
+**Unit tests** (`Tests/SnaplyCoreTests`) cover the pure logic: zone placement and gaps, locked widths, hit testing and spanning, drop targets, display selection, next / previous, windows that refuse a size, the editor's tiling rules, and config loading, repair, backup and file watching. They run anywhere, in under a second.
 
 **End-to-end tests** (`Tests/SnaplyAppTests`) drive the real thing: they start a small window in its own process (`SnaplyTestWindow`) and use Snaply's own code on it.
 
 | Test class | Checks |
 |---|---|
-| `WindowTests` | Setting and reading a frame; the window server agreeing with Accessibility; snapping into each zone; shortcut actions on the focused window; a window that refuses the size; a real ⇧-drag showing zones and snapping on release; a drag without the key only moving the window; dragging a snapped window away restoring its size: during the drag, after a zone-to-zone move, out of a zone at the display edge, and after being dropped back into one |
+| `WindowTests` | Setting and reading a frame; the window server agreeing with Accessibility; snapping into each zone; shortcut actions on the focused window; a window that refuses the size; a real ⇧-drag showing zones and snapping on release; a drag without the key only moving the window; drop targets: a plain drag onto a target snapping, beside it only moving, one that starts on a target not snapping, and the trigger key still using the whole zone; dragging a snapped window away restoring its size: during the drag, after a zone-to-zone move, out of a zone at the display edge, and after being dropped back into one |
 | `PlatformContractTests` | What Snaply assumes about macOS: the window-list fields, display UUIDs, how the macOS tiling settings are stored and that switching them off is read back, shortcuts registering and firing |
 
 They need Accessibility for the process running them. Without it they are **skipped**, so a plain `swift test` on your Mac runs the unit tests and reports the rest as skipped. To run them locally:

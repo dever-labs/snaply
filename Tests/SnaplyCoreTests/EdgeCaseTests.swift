@@ -163,4 +163,72 @@ final class EdgeCaseTests: XCTestCase {
         XCTAssertNil(Zone(id: 1, x: 0.99, y: 0, width: 0.5, height: 0.5).sanitized())
         XCTAssertNotNil(Zone(id: 1, x: 1 - limit, y: 0, width: 0.5, height: 0.5).sanitized())
     }
+
+    // MARK: Drop targets
+
+    func testDropTargetSitsInTheMiddleAndIsMuchSmallerThanTheZone() {
+        let zone = CGRect(x: 100, y: 50, width: 1000, height: 1200)
+        let target = Geometry.dropTarget(in: zone)
+        XCTAssertEqual(target.midX, zone.midX, accuracy: 1)
+        XCTAssertEqual(target.midY, zone.midY, accuracy: 1)
+        XCTAssertEqual(target.size, CGSize(width: 220, height: 130))  // capped
+        let medium = Geometry.dropTarget(in: CGRect(x: 0, y: 0, width: 500, height: 500))
+        XCTAssertEqual(medium.size, CGSize(width: 150, height: 100))
+    }
+
+    func testDropTargetNeverFillsASmallZone() {
+        for side in [30.0, 60, 100, 140] as [CGFloat] {
+            let zone = CGRect(x: 0, y: 0, width: side, height: side)
+            let target = Geometry.dropTarget(in: zone)
+            XCTAssertTrue(zone.contains(target), "\(target) leaves \(zone)")
+            XCTAssertLessThan(target.width, side)
+            XCTAssertGreaterThan(target.width, 0)
+            XCTAssertGreaterThan(target.height, 0)
+        }
+    }
+
+    func testOnlyTheDropTargetSelectsAZone() {
+        let zones = [placed(1, 0, 0, 500, 800), placed(2, 500, 0, 500, 800)]
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 250, y: 400), in: zones)?.id, 1)
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 750, y: 400), in: zones)?.id, 2)
+        // Inside zone 1, but not on its target.
+        XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 250, y: 100), in: zones))
+        XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 40, y: 400), in: zones))
+        // Just inside and just outside the target's left edge (150 wide, so 175...325).
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 176, y: 400), in: zones)?.id, 1)
+        XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 174, y: 400), in: zones))
+    }
+
+    func testOverlappingDropTargetsGoToTheNearestMiddle() {
+        let zones = [placed(1, 0, 0, 1000, 800), placed(2, 0, 0, 1100, 800)]
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 500, y: 400), in: zones)?.id, 1)
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 560, y: 400), in: zones)?.id, 2)
+    }
+
+    // MARK: What a drag shows
+
+    func testDropTargetsAreOffByDefaultAndOptionalOnDisk() throws {
+        XCTAssertFalse(Config().dropTargets)
+        let old = try JSONDecoder().decode(Config.self, from: Data(#"{"gap": 8}"#.utf8))
+        XCTAssertFalse(old.dropTargets)
+        let on = try JSONDecoder().decode(Config.self, from: Data(#"{"dropTargets": true}"#.utf8))
+        XCTAssertTrue(on.dropTargets)
+        XCTAssertTrue(try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(on)).dropTargets)
+    }
+
+    func testWhatADragShows() {
+        var config = Config()
+        XCTAssertNil(config.dragDisplay(triggerKeyHeld: false))
+        XCTAssertEqual(config.dragDisplay(triggerKeyHeld: true), .zones)
+        config.requireModifier = false
+        XCTAssertEqual(config.dragDisplay(triggerKeyHeld: false), .zones)
+        XCTAssertNil(config.dragDisplay(triggerKeyHeld: true))
+        // Drop targets take over the drag without the key, whatever requireModifier says.
+        for requireModifier in [true, false] {
+            config.requireModifier = requireModifier
+            config.dropTargets = true
+            XCTAssertEqual(config.dragDisplay(triggerKeyHeld: false), .targets)
+            XCTAssertEqual(config.dragDisplay(triggerKeyHeld: true), .zones)
+        }
+    }
 }

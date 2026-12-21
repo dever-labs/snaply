@@ -138,6 +138,14 @@ public enum ModifierKey: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// What a window drag shows, given the settings and whether the trigger key is down.
+public enum DragDisplay: Equatable {
+    /// The full zones: dropping anywhere in one snaps.
+    case zones
+    /// A small drop target per zone: only dropping on a target snaps.
+    case targets
+}
+
 public struct Config: Codable, Equatable {
     public static let currentVersion = 1
 
@@ -147,6 +155,11 @@ public struct Config: Codable, Equatable {
     public var dragModifier: ModifierKey
     /// When false, zones show on every window drag and the modifier hides them instead.
     public var requireModifier: Bool
+    /// Off by default. When on, a drag without the trigger key shows a small
+    /// drop target in each zone, and dropping the window on one snaps it into
+    /// that zone. The trigger key still shows the full zones; `requireModifier`
+    /// is not used.
+    public var dropTargets: Bool
     /// Modifiers for "snap focused window to zone N" (plus the digit) and next/previous zone (plus arrows).
     public var hotkeyModifiers: [ModifierKey]
     public var hotkeysEnabled: Bool
@@ -165,6 +178,7 @@ public struct Config: Codable, Equatable {
         enabled: Bool = true,
         dragModifier: ModifierKey = .shift,
         requireModifier: Bool = true,
+        dropTargets: Bool = false,
         hotkeyModifiers: [ModifierKey] = [.control, .option],
         hotkeysEnabled: Bool = true,
         gap: Double = 8,
@@ -177,6 +191,7 @@ public struct Config: Codable, Equatable {
         self.enabled = enabled
         self.dragModifier = dragModifier
         self.requireModifier = requireModifier
+        self.dropTargets = dropTargets
         self.hotkeyModifiers = hotkeyModifiers
         self.hotkeysEnabled = hotkeysEnabled
         self.gap = gap
@@ -194,6 +209,7 @@ public struct Config: Codable, Equatable {
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
         dragModifier = try c.decodeIfPresent(ModifierKey.self, forKey: .dragModifier) ?? d.dragModifier
         requireModifier = try c.decodeIfPresent(Bool.self, forKey: .requireModifier) ?? d.requireModifier
+        dropTargets = try c.decodeIfPresent(Bool.self, forKey: .dropTargets) ?? d.dropTargets
         hotkeyModifiers = try c.decodeIfPresent([ModifierKey].self, forKey: .hotkeyModifiers) ?? d.hotkeyModifiers
         hotkeysEnabled = try c.decodeIfPresent(Bool.self, forKey: .hotkeysEnabled) ?? d.hotkeysEnabled
         gap = try c.decodeIfPresent(Double.self, forKey: .gap) ?? d.gap
@@ -218,6 +234,12 @@ public struct Config: Codable, Equatable {
         let valid = Set(copy.layouts.map(\.id))
         copy.displayLayouts = displayLayouts.filter { valid.contains($0.value) }
         return copy
+    }
+
+    /// What to show while a window is dragged; nil for nothing.
+    public func dragDisplay(triggerKeyHeld held: Bool) -> DragDisplay? {
+        if dropTargets { return held ? .zones : .targets }
+        return held == requireModifier ? .zones : nil
     }
 
     public func layout(withID id: String) -> Layout? {
