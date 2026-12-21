@@ -221,14 +221,18 @@ final class WindowTests: XCTestCase {
     }
 
     func testTriggerKeyStillUsesTheWholeZoneWithDropTargetsOn() {
-        let (drag, _) = dropTargetController()
+        let (drag, overlay) = dropTargetController()
         defer { drag.stop() }
 
         target.window.setFrame(home, within: screen.visibleFrame)
         target.activate()
         let zone = zones[2]
         let drop = Geometry.dropTarget(in: zone.frame)
-        Input.drag(from: titleBar(of: target.frame), to: CGPoint(x: drop.midX, y: drop.minY - 40), flags: .maskShift)
+        var shown = false
+        Input.drag(
+            from: titleBar(of: target.frame), to: CGPoint(x: drop.midX, y: drop.minY - 40), flags: .maskShift,
+            beforeRelease: { shown = overlay.isVisible })
+        XCTAssertTrue(shown, "Zones were not showing during a Shift-drag with drop targets on.")
         XCTAssertTrue(
             E2E.wait(3) { Geometry.approximatelyEqual(self.target.frame, zone.frame, tolerance: 2) },
             "With the trigger key the window is at \(target.frame), not in zone 3 \(zone.frame).")
