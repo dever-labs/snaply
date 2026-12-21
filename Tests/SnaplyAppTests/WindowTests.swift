@@ -172,7 +172,13 @@ final class WindowTests: XCTestCase {
 
         snapThrough([zones[0]])
         let start = titleBar(of: target.frame)
-        Input.drag(from: start, to: CGPoint(x: start.x + 120, y: start.y + 100))
+        // Where there is room, the size comes back as soon as the window moves, not only at the drop.
+        var sizeWhileDragging = CGSize.zero
+        Input.drag(
+            from: start, to: CGPoint(x: start.x + 120, y: start.y + 100),
+            beforeRelease: { sizeWhileDragging = self.target.frame.size })
+        XCTAssertEqual(sizeWhileDragging.width, home.width, accuracy: 2, "Width while still dragging (macOS \(E2E.osVersion))")
+        XCTAssertEqual(sizeWhileDragging.height, home.height, accuracy: 2, "Height while still dragging (macOS \(E2E.osVersion))")
         assertOriginalSizeIsBack()
     }
 
