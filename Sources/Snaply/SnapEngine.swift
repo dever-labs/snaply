@@ -124,6 +124,7 @@ final class SnapEngine {
             let window = AXWindow.find(pid: pid, matching: boundsNow)
         else { return }
         window.setSize(remembered.originalSize)
+        print("RESTORE first: boundsNow \(boundsNow) ax after \(String(describing: window.frame))")
         // macOS clips a resize at the edge of the display. A window leaving a
         // zone on the right or bottom edge cannot grow back where it is, so
         // keep trying while the drag makes room.
@@ -141,12 +142,14 @@ final class SnapEngine {
         let now = ProcessInfo.processInfo.systemUptime
         guard final || now - pending.lastAttempt >= 0.1 else { return }
         guard let frame = pending.window.frame else {
+            print("RESTORE read failed final=\(final)")
             abandonRestore()
             return
         }
         if !SnapEngine.sameSize(frame.size, pending.size), final || frame.origin != pending.lastOrigin {
             pending.window.setSize(pending.size)
         }
+        print("RESTORE retry final=\(final): ax before \(frame) after \(String(describing: pending.window.frame)) server \(String(describing: WindowServer.onScreenWindows().first { $0.id == pending.id }?.bounds))")
         pending.lastOrigin = frame.origin
         pending.lastAttempt = now
         pendingRestore = pending
@@ -160,7 +163,8 @@ final class SnapEngine {
         let delays = [0.15, 0.5]
         for delay in delays {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { return }
+                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { print("RESTORE late: gone"); return }
+                print("RESTORE late \(delay): ax \(String(describing: pending.window.frame)) server \(String(describing: WindowServer.onScreenWindows().first { $0.id == pending.id }?.bounds))")
                 if let frame = pending.window.frame, !SnapEngine.sameSize(frame.size, pending.size) {
                     pending.window.setSize(pending.size)
                 }

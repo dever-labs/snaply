@@ -183,6 +183,7 @@ final class DragSnapController {
         var snapped = false
         defer {
             // Not dropped into a zone: last chance to give the window its old size.
+            print("RESTORE finish snapped=\(snapped)")
             if !snapped { engine.continueRestore(final: true) }
             cancel()
         }
