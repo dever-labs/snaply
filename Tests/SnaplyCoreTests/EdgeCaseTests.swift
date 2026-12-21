@@ -231,4 +231,14 @@ final class EdgeCaseTests: XCTestCase {
             XCTAssertEqual(config.dragDisplay(triggerKeyHeld: true), .zones)
         }
     }
+
+    // MARK: Accessibility access
+
+    func testAccessStatus() {
+        XCTAssertEqual(AccessStatus(listed: true, refused: false), .granted)
+        XCTAssertEqual(AccessStatus(listed: false, refused: false), .notGranted)
+        // Not in the list wins: a refusal is then expected, not a stale entry.
+        XCTAssertEqual(AccessStatus(listed: false, refused: true), .notGranted)
+        XCTAssertEqual(AccessStatus(listed: true, refused: true), .stale)
+    }
 }

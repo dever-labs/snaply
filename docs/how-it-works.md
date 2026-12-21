@@ -132,6 +132,8 @@ On launch Snaply exits if another copy runs, loads the config, registers shortcu
 
 macOS ties the permission to the app's code signature. After an update with a different signature the switch in System Settings still looks on but access is refused. **Reset Entry** in the permission window runs `tccutil reset Accessibility com.deverlabs.snaply` so the app can be added afresh. See [releasing](releasing.md#signing) for how to avoid this.
 
+A copy that is already running can also lose access while `AXIsProcessTrusted()` keeps answering yes, for example when the app was replaced underneath it. The answer alone is therefore not trusted: every Accessibility call reports its result, and a refusal for lack of access (`kAXErrorAPIDisabled`) marks access as stale. One harmless call (the focused application) is also made at launch, after wake, and every 30 s. When access is stale the permission window opens with **Restart Snaply** and **Reset Entry**; it closes by itself once a call succeeds again.
+
 ## When things go wrong
 
 | Situation | What Snaply does |

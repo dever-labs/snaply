@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var editor: ZoneEditor?
 
     private var trusted = false
+    private var access = AccessStatus.notGranted
+    private var accessTicks = 0
     private var trustTimer: Timer?
     private var watcher: ConfigWatcher?
     /// True while config.json on disk could not be read. The next save keeps a copy of it first.
@@ -57,17 +59,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         watchConfigFile()
 
-        trusted = Accessibility.isTrusted
+        Accessibility.onRefused = { [weak self] in self?.checkAccess(probe: false) }
+        if Accessibility.isTrusted { Accessibility.probe() }
+        access = AccessStatus(listed: Accessibility.isTrusted, refused: Accessibility.refused)
+        trusted = access == .granted
         trustChanged()
         if !trusted { showPermissionWindow() }
         trustTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             guard let self else { return }
-            let now = Accessibility.isTrusted
-            if now != self.trusted {
-                self.trusted = now
-                self.trustChanged()
-            }
+            // A real call now and then, and on every tick while access is
+            // refused, so that getting it back is noticed as well.
+            self.accessTicks += 1
+            self.checkAccess(probe: Accessibility.refused || self.accessTicks % 20 == 0)
         }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.checkAccess(probe: true) }
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification,
@@ -114,6 +121,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         apply(copy, persist: true)
     }
 
+    private func checkAccess(probe: Bool) {
+        let listed = Accessibility.isTrusted
+        if listed, probe { Accessibility.probe() }
+        let now = AccessStatus(listed: listed, refused: Accessibility.refused)
+        guard now != access else { return }
+        access = now
+        trusted = now == .granted
+        trustChanged()
+        // Losing access while running would otherwise only grey out the icon.
+        if now == .stale || permissionWindow != nil { showPermissionWindow() }
+    }
+
     private func trustChanged() {
         if trusted {
             drag.start()
@@ -129,7 +148,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateStatusIcon() {
         statusItem.button?.appearsDisabled = !trusted || !config.enabled
         statusItem.button?.toolTip =
-            !trusted ? "Snaply — needs Accessibility access" : (config.enabled ? "Snaply" : "Snaply — paused")
+            !trusted
+            ? (access == .stale ? "Snaply — Accessibility access stopped working" : "Snaply — needs Accessibility access")
+            : (config.enabled ? "Snaply" : "Snaply — paused")
     }
 
     // MARK: Config
@@ -300,11 +321,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showPermissionWindow() {
-        if permissionWindow == nil {
-            let view = PermissionView(
-                openSettings: PermissionActions.openSettings,
-                resetPermission: PermissionActions.resetEntry,
-                quit: { NSApp.terminate(nil) })
+        let view = PermissionView(
+            stale: access == .stale,
+            openSettings: PermissionActions.openSettings,
+            resetPermission: PermissionActions.resetEntry,
+            restart: PermissionActions.restart,
+            quit: { NSApp.terminate(nil) })
+        if let window = permissionWindow {
+            window.contentViewController = NSHostingController(rootView: view)
+        } else {
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Snaply"
             window.styleMask = [.titled, .closable]

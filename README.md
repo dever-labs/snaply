@@ -150,6 +150,9 @@ Zone coordinates are fractions of the display's usable area, measured from the t
 **Snaply is switched on under Accessibility but still asks for access.**
 macOS ties the permission to one exact build of an app, and can keep a stale entry after an update. Click **Reset Entry** in Snaply's permission window, then switch Snaply on again.
 
+**Snapping stopped working and a window says access stopped working.**
+macOS still lists Snaply as allowed but refuses its requests, which happens when the app was updated or replaced while it was running. Click **Restart Snaply**; if the window comes back, click **Reset Entry** and switch Snaply on again.
+
 **The window jumps to a half or quarter of the screen before settling in the zone.**
 That is macOS' own tiling reacting to the same drag — at a screen edge, at the menu bar, or whenever ⌥ is held. Snaply asks once whether to switch it off; if you kept it, open Snaply's Settings and choose **Turn Off** under *macOS Window Tiling*, or switch off the three drag options under *Tiled windows* in System Settings → Desktop & Dock.
 
