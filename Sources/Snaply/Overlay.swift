@@ -11,7 +11,10 @@ final class OverlayController {
 
     /// Shows (or updates) the zones on the given displays. `highlighted` are the
     /// zone ids the pointer currently selects on `activeScreenID`.
-    func show(_ screens: [(screen: ResolvedScreen, zones: [PlacedZone])], activeScreenID: String?, highlighted: Set<Int>) {
+    func show(
+        _ screens: [(screen: ResolvedScreen, zones: [PlacedZone])], activeScreenID: String?, highlighted: Set<Int>,
+        display: DragDisplay = .zones
+    ) {
         var stale = Set(windows.keys)
         for entry in screens {
             let id = entry.screen.geometry.id
@@ -21,7 +24,8 @@ final class OverlayController {
             window.zoneView.update(
                 zones: entry.zones,
                 origin: entry.screen.geometry.frame.origin,
-                highlighted: id == activeScreenID ? highlighted : [])
+                highlighted: id == activeScreenID ? highlighted : [],
+                display: display)
             if window.frame != entry.screen.screen.frame { window.setFrame(entry.screen.screen.frame, display: false) }
             if !window.isVisible { window.orderFrontRegardless() }
         }
@@ -76,14 +80,18 @@ final class OverlayView: NSView {
     private var zones: [PlacedZone] = []
     private var origin: CGPoint = .zero
     private var highlighted: Set<Int> = []
+    private var display = DragDisplay.zones
 
     override var isFlipped: Bool { true }
 
-    func update(zones: [PlacedZone], origin: CGPoint, highlighted: Set<Int>) {
-        guard zones != self.zones || origin != self.origin || highlighted != self.highlighted else { return }
+    func update(zones: [PlacedZone], origin: CGPoint, highlighted: Set<Int>, display: DragDisplay = .zones) {
+        guard
+            zones != self.zones || origin != self.origin || highlighted != self.highlighted || display != self.display
+        else { return }
         self.zones = zones
         self.origin = origin
         self.highlighted = highlighted
+        self.display = display
         needsDisplay = true
     }
 
@@ -92,6 +100,12 @@ final class OverlayView: NSView {
         for zone in zones {
             let rect = zone.frame.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: 1.5, dy: 1.5)
             let active = highlighted.contains(zone.id)
+            // With drop targets only the zone about to be used is shown in full.
+            if display == .targets, !active {
+                let target = Geometry.dropTarget(in: zone.frame).offsetBy(dx: -origin.x, dy: -origin.y)
+                ZoneDrawing.draw(id: zone.id, in: target, accent: accent, emphasized: false, dimmedLabel: false, fill: 0.5)
+                continue
+            }
             ZoneDrawing.draw(id: zone.id, in: rect, accent: accent, emphasized: active, dimmedLabel: !active)
         }
     }
@@ -99,9 +113,9 @@ final class OverlayView: NSView {
 
 /// Shared look for zones in the drag overlay and the editor.
 enum ZoneDrawing {
-    static func draw(id: Int, in rect: CGRect, accent: NSColor, emphasized: Bool, dimmedLabel: Bool, caption: String? = nil) {
+    static func draw(id: Int, in rect: CGRect, accent: NSColor, emphasized: Bool, dimmedLabel: Bool, caption: String? = nil, fill: CGFloat? = nil) {
         let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-        accent.withAlphaComponent(emphasized ? 0.45 : 0.14).setFill()
+        accent.withAlphaComponent(fill ?? (emphasized ? 0.45 : 0.14)).setFill()
         path.fill()
         accent.withAlphaComponent(emphasized ? 1 : 0.7).setStroke()
         path.lineWidth = emphasized ? 3 : 2

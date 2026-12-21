@@ -2,7 +2,8 @@ import AppKit
 import SnaplyCore
 
 /// Watches mouse drags and, when a window is being moved with the trigger key
-/// held, shows the zones and snaps the window on release.
+/// held, shows the zones and snaps the window on release. With drop targets
+/// turned on, a drag without the key shows a small target in each zone instead.
 ///
 /// It only observes events (it cannot delay or swallow input), and it decides
 /// that "a window is moving" from window server data rather than by asking the
@@ -24,6 +25,11 @@ final class DragSnapController {
         /// Zones per display, resolved once per gesture.
         var screens: [(screen: ResolvedScreen, zones: [PlacedZone])]?
         var selection: (screen: ScreenGeometry, zones: [PlacedZone])?
+        /// The drop target the pointer was already on when the drag began. It
+        /// does not count until the pointer has left it, so nudging a window
+        /// whose title bar happens to sit on a target does not snap it.
+        var startedOn: (screenID: String, zoneID: Int)?
+        var checkedStart = false
     }
 
     private var gesture: Gesture?
@@ -87,7 +93,7 @@ final class DragSnapController {
         }
     }
 
-    private func zonesWanted(_ flags: NSEvent.ModifierFlags) -> Bool {
+    private func display(for flags: NSEvent.ModifierFlags) -> DragDisplay? {
         let flag: NSEvent.ModifierFlags
         switch config.dragModifier {
         case .shift: flag = .shift
@@ -95,8 +101,7 @@ final class DragSnapController {
         case .option: flag = .option
         case .command: flag = .command
         }
-        let held = flags.contains(flag)
-        return config.requireModifier ? held : !held
+        return config.dragDisplay(triggerKeyHeld: flags.contains(flag))
     }
 
     private func update(flags: NSEvent.ModifierFlags) {
@@ -108,7 +113,8 @@ final class DragSnapController {
         }
         guard let candidates = current.candidates, !candidates.isEmpty else { return }
 
-        let wanted = zonesWanted(flags)
+        let display = display(for: flags)
+        let wanted = display != nil
 
         if current.moving == nil {
             // Only pay for sampling when the answer matters: the trigger is
@@ -154,7 +160,7 @@ final class DragSnapController {
         }
 
         guard current.moving != nil else { return }
-        guard wanted else {
+        guard let display else {
             current.selection = nil
             overlay.hide()
             return
@@ -166,16 +172,35 @@ final class DragSnapController {
         guard let screens = current.screens else { return }
         let pointer = Screens.pointer
         let active = Geometry.screen(at: pointer, in: screens.map(\.screen.geometry))
+        if !current.checkedStart {
+            current.checkedStart = true
+            if let screen = Geometry.screen(at: current.downPoint, in: screens.map(\.screen.geometry)),
+                let entry = screens.first(where: { $0.screen.geometry.id == screen.id }),
+                let zone = Geometry.zone(withDropTargetAt: current.downPoint, in: entry.zones)
+            {
+                current.startedOn = (screen.id, zone.id)
+            }
+        }
         var hit: [PlacedZone] = []
         if let active, let entry = screens.first(where: { $0.screen.geometry.id == active.id }) {
-            let threshold = max(CGFloat(config.gap) / 2 + 4, 12)
-            hit = Geometry.zones(at: pointer, in: entry.zones, spanThreshold: threshold)
+            switch display {
+            case .zones:
+                let threshold = max(CGFloat(config.gap) / 2 + 4, 12)
+                hit = Geometry.zones(at: pointer, in: entry.zones, spanThreshold: threshold)
+            case .targets:
+                let zone = Geometry.zone(withDropTargetAt: pointer, in: entry.zones)
+                if let started = current.startedOn, started.screenID != active.id || started.zoneID != zone?.id {
+                    current.startedOn = nil
+                }
+                if let zone, current.startedOn == nil { hit = [zone] }
+            }
             current.selection = hit.isEmpty ? nil : (active, hit)
         } else {
             current.selection = nil
+            current.startedOn = nil
         }
         let visible = config.showOverlayOnAllDisplays ? screens : screens.filter { $0.screen.geometry.id == active?.id }
-        overlay.show(visible, activeScreenID: active?.id, highlighted: Set(hit.map(\.id)))
+        overlay.show(visible, activeScreenID: active?.id, highlighted: Set(hit.map(\.id)), display: display)
     }
 
     private func finish() {

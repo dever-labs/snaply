@@ -148,6 +148,32 @@ public enum Geometry {
         return ((primary.map { [$0] } ?? []) + near).sorted { $0.id < $1.id }
     }
 
+    /// The small area in the middle of a zone that a window is dropped on when
+    /// drop targets are in use. Big enough to hit without aiming, small enough
+    /// that moving a window around rarely ends on one.
+    public static func dropTarget(in zoneFrame: CGRect) -> CGRect {
+        func side(_ length: CGFloat, share: CGFloat, smallest: CGFloat, largest: CGFloat) -> CGFloat {
+            let wanted = min(max(length * share, smallest), largest)
+            // In a tiny zone the target shrinks with it, but never covers it all.
+            return max(min(wanted, length - 24), min(length, 24))
+        }
+        let width = side(zoneFrame.width, share: 0.3, smallest: 96, largest: 220)
+        let height = side(zoneFrame.height, share: 0.2, smallest: 64, largest: 130)
+        return CGRect(
+            x: (zoneFrame.midX - width / 2).rounded(), y: (zoneFrame.midY - height / 2).rounded(),
+            width: width.rounded(), height: height.rounded())
+    }
+
+    /// The zone whose drop target is under the pointer. Where targets of
+    /// overlapping zones cover each other, the one whose middle is closest wins.
+    public static func zone(withDropTargetAt point: CGPoint, in placed: [PlacedZone]) -> PlacedZone? {
+        func distanceToMiddle(_ zone: PlacedZone) -> CGFloat {
+            hypot(point.x - zone.frame.midX, point.y - zone.frame.midY)
+        }
+        return placed.filter { dropTarget(in: $0.frame).contains(point) }
+            .min { distanceToMiddle($0) < distanceToMiddle($1) }
+    }
+
     public static func union(_ zones: [PlacedZone]) -> CGRect? {
         guard let first = zones.first else { return nil }
         return zones.dropFirst().reduce(first.frame) { $0.union($1.frame) }

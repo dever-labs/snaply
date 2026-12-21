@@ -145,6 +145,95 @@ final class WindowTests: XCTestCase {
         assertFrame(target.frame, equals: home.offsetBy(dx: 150, dy: 90), tolerance: 3, "plain drag:")
     }
 
+    // MARK: Drop targets
+
+    private func dropTargetController() -> (DragSnapController, OverlayController) {
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        var config = engine.config
+        config.dropTargets = true
+        drag.config = config
+        drag.start()
+        return (drag, overlay)
+    }
+
+    func testPlainDragOntoADropTargetSnapsIntoThatZone() {
+        let (drag, overlay) = dropTargetController()
+        defer { drag.stop() }
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        let zone = zones[1]
+        let drop = Geometry.dropTarget(in: zone.frame)
+        var shown = false
+        Input.drag(
+            from: titleBar(of: target.frame), to: CGPoint(x: drop.midX, y: drop.midY),
+            beforeRelease: { shown = overlay.isVisible })
+        XCTAssertTrue(shown, "Drop targets were not showing during a plain drag.")
+        XCTAssertTrue(
+            E2E.wait(3) { Geometry.approximatelyEqual(self.target.frame, zone.frame, tolerance: 2) },
+            "After a drop on the target of zone 2 the window is at \(target.frame), not \(zone.frame) (macOS \(E2E.osVersion)).")
+        E2E.pump(1.3)
+        assertFrame(target.frame, equals: zone.frame, tolerance: 2, "after rechecks:")
+        XCTAssertFalse(overlay.isVisible, "The overlay stayed on screen.")
+    }
+
+    func testPlainDragBesideADropTargetOnlyMovesTheWindow() {
+        let (drag, overlay) = dropTargetController()
+        defer { drag.stop() }
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        // Well inside zone 2, but above its target.
+        let zone = zones[1]
+        let drop = Geometry.dropTarget(in: zone.frame)
+        let start = titleBar(of: target.frame)
+        let end = CGPoint(x: drop.midX, y: drop.minY - 40)
+        XCTAssertTrue(zone.frame.contains(end))
+        var shown = false
+        Input.drag(from: start, to: end, beforeRelease: { shown = overlay.isVisible })
+        E2E.pump(0.5)
+        XCTAssertTrue(shown, "Drop targets were not showing during a plain drag.")
+        assertFrame(
+            target.frame, equals: home.offsetBy(dx: end.x - start.x, dy: end.y - start.y), tolerance: 3,
+            "dropped beside the target:")
+    }
+
+    func testDragThatStartsOnADropTargetDoesNotSnap() {
+        let (drag, _) = dropTargetController()
+        defer { drag.stop() }
+
+        // The title bar sits on the target of zone 2; a short move stays on it.
+        let drop = Geometry.dropTarget(in: zones[1].frame)
+        let placed = CGRect(x: drop.midX - home.width / 2, y: drop.midY - 14, width: home.width, height: home.height)
+        target.window.setFrame(placed, within: screen.visibleFrame)
+        E2E.wait(3) { self.target.serverWindow.map { Geometry.approximatelyEqual($0.bounds, placed, tolerance: 2) } ?? false }
+        target.activate()
+        let start = titleBar(of: target.frame)
+        XCTAssertTrue(drop.contains(start), "The drag must start on the target for this test to mean anything.")
+        let end = CGPoint(x: start.x + 20, y: start.y + 14)
+        XCTAssertTrue(drop.contains(end))
+        Input.drag(from: start, to: end)
+        E2E.pump(0.5)
+        XCTAssertEqual(target.frame.width, home.width, accuracy: 2, "A nudge on its own target resized the window.")
+        XCTAssertEqual(target.frame.height, home.height, accuracy: 2, "A nudge on its own target resized the window.")
+        XCTAssertNotEqual(target.frame.minX, placed.minX, accuracy: 2, "The window did not move at all.")
+    }
+
+    func testTriggerKeyStillUsesTheWholeZoneWithDropTargetsOn() {
+        let (drag, _) = dropTargetController()
+        defer { drag.stop() }
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        let zone = zones[2]
+        let drop = Geometry.dropTarget(in: zone.frame)
+        Input.drag(from: titleBar(of: target.frame), to: CGPoint(x: drop.midX, y: drop.minY - 40), flags: .maskShift)
+        XCTAssertTrue(
+            E2E.wait(3) { Geometry.approximatelyEqual(self.target.frame, zone.frame, tolerance: 2) },
+            "With the trigger key the window is at \(target.frame), not in zone 3 \(zone.frame).")
+    }
+
     /// Snaps the window from `home` into each of the zones in turn and waits for the window server to agree.
     private func snapThrough(_ path: [PlacedZone]) {
         target.window.setFrame(home, within: screen.visibleFrame)
