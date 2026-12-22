@@ -23,8 +23,9 @@ final class SettingsModel: ObservableObject {
 
     /// Every action a shortcut can be given to, in the order Settings lists them.
     var shortcutActions: [ShortcutAction] {
-        let highest = config.layouts.flatMap(\.zones).map(\.id).max() ?? 0
-        return (1...max(highest, 9)).map { ShortcutAction.zone($0) }
+        // 1…9 plus every zone number in use; not a range, a zone may be numbered 500.
+        let zones = Set(1...9).union(config.layouts.flatMap(\.zones).map(\.id)).sorted()
+        return zones.map { ShortcutAction.zone($0) }
             + [.next, .previous, .nextDisplay, .previousDisplay, .nextLayout]
             + config.layouts.map { .layout($0.id) }
     }
