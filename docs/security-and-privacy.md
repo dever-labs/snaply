@@ -22,6 +22,7 @@ All Accessibility calls are in one file, `Sources/Snaply/Platform.swift`. The at
 | Data | Where | Leaves the Mac |
 |---|---|---|
 | Layouts and settings | `config.json` in your Library | Never |
+| Diagnostic log, only while `diagnostics` is on | `~/Library/Logs/Snaply/snaply.log` and one older `snaply.log.1`, 256 KB each at most, readable by you only. Holds what Snaply decided and window frames; no titles, app names or text | Never. **Copy Diagnostics** puts the last 200 lines on the clipboard when you choose it |
 | Pre-snap window sizes | In memory only | Never |
 | "macOS tiling question answered" flag | Snaply's own preferences | Never |
 | Logs, analytics, crash reports | Not written | — |

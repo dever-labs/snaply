@@ -137,6 +137,7 @@ final class DragSnapController {
                     || abs(nowWindow.bounds.minY - candidate.bounds.minY) >= 1
                 if moved, current.moving == nil {
                     current.moving = candidate
+                    Log.write("drag: a window is moving, showing \(display.map { "\($0)" } ?? "nothing")")
                     // Giving a snapped window its old size back talks to its app,
                     // which may be slow to answer. Show the zones first.
                     DispatchQueue.main.async { [engine] in
@@ -155,7 +156,10 @@ final class DragSnapController {
             if current.moving == nil {
                 let pointer = Screens.pointer
                 let travelled = hypot(pointer.x - current.downPoint.x, pointer.y - current.downPoint.y)
-                if travelled > 24 { current.candidates = [] }
+                if travelled > 24 {
+                    current.candidates = []
+                    Log.write("drag: pointer moved \(Int(travelled)) pt and no window followed, not a window drag")
+                }
             }
         }
 
@@ -212,12 +216,19 @@ final class DragSnapController {
         }
         guard let current = gesture, overlay.isVisible, let moving = current.moving,
             let selection = current.selection, let target = Geometry.union(selection.zones)
-        else { return }
+        else {
+            if gesture?.moving != nil { Log.write("drag: dropped outside a zone or target") }
+            return
+        }
+        Log.write("drag: dropped on zone \(selection.zones.map { "\($0.id)" }.joined(separator: "+"))")
         // Where the window server says the window is right now; fall back to the focused window.
         let live = WindowServer.onScreenWindows().first { $0.id == moving.id }
         guard let window = AXWindow.find(pid: moving.pid, matching: live?.bounds ?? moving.bounds),
             let frame = window.frame
-        else { return }
+        else {
+            Log.write("drag: the dropped window could not be found through Accessibility")
+            return
+        }
         snapped = true
         engine.snap(window, from: frame, to: target, on: selection.screen, windowID: moving.id, recheck: true)
     }

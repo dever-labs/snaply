@@ -14,6 +14,7 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
   "gap": 8,
   "restoreSizeOnUnsnap": true,
   "showOverlayOnAllDisplays": true,
+  "diagnostics": false,
   "layouts": [
     {
       "id": "my-layout",
@@ -42,6 +43,7 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `gap` | number, 0–64 | Points between zones and at the display edge |
 | `restoreSizeOnUnsnap` | bool | Give a window its old size back when it is dragged out of a zone. A window leaving a zone at the right or bottom edge of the display gets the rest of its size when it is dropped, as far as it fits there |
 | `showOverlayOnAllDisplays` | bool | Show zones on every display during a drag, or only the one under the pointer |
+| `diagnostics` | bool, default `false` | Write what Snaply does to `~/Library/Logs/Snaply/snaply.log` (see [security and privacy](security-and-privacy.md)) |
 | `layouts[].id` | string | Unique; referenced by `displayLayouts` |
 | `layouts[].allowOverlap` | bool, default `false` | Editor behaviour only: tiled with linked edges, or free to overlap |
 | `layouts[].zones[].id` | integer ≥ 1 | The zone number |
