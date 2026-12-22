@@ -196,6 +196,12 @@ public struct Config: Codable, Equatable {
     public var layouts: [Layout]
     /// Display UUID -> layout id.
     public var displayLayouts: [String: String]
+    /// Off by default. When on, a display remembers its layout separately for
+    /// each combination of connected displays, so the laptop panel can be one
+    /// full zone beside the desk monitor and two columns on its own.
+    public var layoutsPerDisplaySet: Bool
+    /// Combination of displays (see `displaySetKey`) -> display UUID -> layout id.
+    public var displaySetLayouts: [String: [String: String]]
 
     public init(
         version: Int = Config.currentVersion,
@@ -211,7 +217,9 @@ public struct Config: Codable, Equatable {
         showOverlayOnAllDisplays: Bool = true,
         diagnostics: Bool = false,
         layouts: [Layout] = Templates.defaultLayouts(),
-        displayLayouts: [String: String] = [:]
+        displayLayouts: [String: String] = [:],
+        layoutsPerDisplaySet: Bool = false,
+        displaySetLayouts: [String: [String: String]] = [:]
     ) {
         self.version = version
         self.enabled = enabled
@@ -227,6 +235,8 @@ public struct Config: Codable, Equatable {
         self.diagnostics = diagnostics
         self.layouts = layouts
         self.displayLayouts = displayLayouts
+        self.layoutsPerDisplaySet = layoutsPerDisplaySet
+        self.displaySetLayouts = displaySetLayouts
     }
 
     /// Every key is optional on disk, so hand-edited or older files keep loading.
@@ -248,6 +258,9 @@ public struct Config: Codable, Equatable {
         diagnostics = try c.decodeIfPresent(Bool.self, forKey: .diagnostics) ?? d.diagnostics
         layouts = try c.decodeIfPresent([Layout].self, forKey: .layouts) ?? d.layouts
         displayLayouts = try c.decodeIfPresent([String: String].self, forKey: .displayLayouts) ?? d.displayLayouts
+        layoutsPerDisplaySet = try c.decodeIfPresent(Bool.self, forKey: .layoutsPerDisplaySet) ?? d.layoutsPerDisplaySet
+        displaySetLayouts =
+            try c.decodeIfPresent([String: [String: String]].self, forKey: .displaySetLayouts) ?? d.displaySetLayouts
     }
 
     /// Repairs anything that would make the app misbehave: bad numbers, duplicate
@@ -275,6 +288,7 @@ public struct Config: Codable, Equatable {
             return (0...255).contains(keyCode) && shortcut.isUsable ? ShortcutBinding(action: action, shortcut: shortcut) : nil
         }
         copy.displayLayouts = displayLayouts.filter { valid.contains($0.value) }
+        copy.displaySetLayouts = displaySetLayouts.mapValues { $0.filter { valid.contains($0.value) } }.filter { !$0.value.isEmpty }
         return copy
     }
 
@@ -288,8 +302,33 @@ public struct Config: Codable, Equatable {
         layouts.first { $0.id == id }
     }
 
-    /// The layout used on a display: the assigned one, or a default picked from its shape.
-    public func layout(forDisplay displayID: String, aspectRatio: Double) -> Layout {
+    /// Remembers the user's choice of layout for a display. With
+    /// `layoutsPerDisplaySet` on it is remembered for the current combination
+    /// of displays; the display's general choice, which every combination
+    /// without a choice of its own falls back to, is only set if there is none yet.
+    public mutating func assign(layout layoutID: String, toDisplay displayID: String, connected: [String]) {
+        guard layoutsPerDisplaySet, !connected.isEmpty else {
+            displayLayouts[displayID] = layoutID
+            return
+        }
+        displaySetLayouts[Config.displaySetKey(connected), default: [:]][displayID] = layoutID
+        if displayLayouts[displayID] == nil { displayLayouts[displayID] = layoutID }
+    }
+
+    /// Names a combination of connected displays, whatever order they are listed in.
+    public static func displaySetKey(_ displayIDs: [String]) -> String {
+        Set(displayIDs).sorted().joined(separator: "+")
+    }
+
+    /// The layout used on a display. With `layoutsPerDisplaySet` on and the
+    /// connected displays given, the choice made for exactly that combination
+    /// comes first; then the display's general choice; then a default.
+    public func layout(forDisplay displayID: String, aspectRatio: Double, connected: [String] = []) -> Layout {
+        if layoutsPerDisplaySet, !connected.isEmpty,
+            let id = displaySetLayouts[Config.displaySetKey(connected)]?[displayID], let layout = layout(withID: id)
+        {
+            return layout
+        }
         if let id = displayLayouts[displayID], let layout = layout(withID: id) { return layout }
         // A display Snaply has not seen before gets a layout that suits its shape.
         let preferred = aspectRatio >= 2 ? [Templates.ultrawideID, Templates.threeColumnsID] : [Templates.twoColumnsID]

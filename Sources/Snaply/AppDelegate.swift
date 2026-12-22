@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             copy.layouts.append(layout)
         }
-        copy.displayLayouts[displayID] = layout.id
+        copy.assign(layout: layout.id, toDisplay: displayID, connected: Screens.connectedIDs)
         apply(copy, persist: true)
     }
 
@@ -279,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let focused = trusted ? AXWindow.focused()?.frame : nil
         let geometry = focused.flatMap { Geometry.screen(for: $0, in: geometries) } ?? Geometry.screen(at: Screens.pointer, in: geometries)
         guard let geometry, let screen = screens.first(where: { $0.geometry.id == geometry.id }) else { return false }
-        let current = config.layout(forDisplay: geometry.id, aspectRatio: geometry.aspectRatio)
+        let current = config.layout(forDisplay: geometry.id, aspectRatio: geometry.aspectRatio, connected: Screens.connectedIDs)
         let wanted: Layout?
         switch action {
         case .layout(let id): wanted = config.layout(withID: id)
@@ -312,7 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setLayout(_ layoutID: String, forDisplay displayID: String) {
         var copy = config
-        copy.displayLayouts[displayID] = layoutID
+        copy.assign(layout: layoutID, toDisplay: displayID, connected: Screens.connectedIDs)
         apply(copy, persist: true)
     }
 
@@ -515,7 +515,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func layoutItems(for screen: ResolvedScreen) -> [NSMenuItem] {
         let displayID = screen.geometry.id
-        let current = config.layout(forDisplay: displayID, aspectRatio: screen.geometry.aspectRatio)
+        let current = config.layout(
+            forDisplay: displayID, aspectRatio: screen.geometry.aspectRatio, connected: Screens.connectedIDs)
         var items: [NSMenuItem] = config.layouts.map { layout in
             ActionItem(layout.name, checked: layout.id == current.id) { [weak self] in
                 self?.setLayout(layout.id, forDisplay: displayID)

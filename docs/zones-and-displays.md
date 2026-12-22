@@ -30,7 +30,7 @@ Unsaved zones are never dropped silently. If the display is still there, the edi
 
 ## Switching monitors
 
-Three mechanisms cover moving between, say, a home ultrawide, office monitors and the laptop panel.
+Three mechanisms, and one option, cover moving between, say, a home ultrawide, office monitors and the laptop panel.
 
 **1. Every physical display remembers its own layout.** Assignments are keyed by the display's hardware UUID, which is stable across restarts and re-plugging. Plug a known monitor back in and its layout is there.
 
@@ -69,6 +69,16 @@ Editing a locked zone on a display where the lock is not in effect changes only 
 
 **Lock Height** does the same for rows, with `fixedHeight`: the zone keeps its height in points on every display that is tall enough, and the zones above and below share the rest. It is worked out exactly like a locked width, with rows in place of columns, and independently of it: on a display that is wide enough but too short, the width lock holds while the height falls back to its proportion.
 
-### Not built: profiles per monitor combination
+### Layouts per combination of displays (opt-in)
 
-Per-display memory gives each monitor its own arrangement automatically. What it cannot do is make the *same* display behave differently depending on what else is connected — typically the laptop panel: one full zone as a side screen at the desk, two columns when it is the only screen. That would need named profiles matched on the set of connected displays. It is left out until it proves necessary.
+Per-display memory cannot make the *same* display behave differently depending on what else is connected — typically the laptop panel: one full zone as a side screen at the desk, two columns when it is the only screen.
+
+**Remember layouts per combination of displays** in Settings (`layoutsPerDisplaySet`) adds that. With it on, choosing a layout for a display is remembered for exactly the displays connected at that moment. Looking a layout up goes:
+
+1. the choice made for this display in this combination (`displaySetLayouts`),
+2. else the display's general choice (`displayLayouts`),
+3. else the default by shape.
+
+The general choice is the first layout ever chosen for a display; later choices made with the option on do not overwrite it, so a combination you never chose for keeps behaving as before. There are no named profiles to manage: the combination of displays is the profile.
+
+It is off by default because closing the laptop lid is also a change of combination, and most people expect a monitor to keep its layout through that.

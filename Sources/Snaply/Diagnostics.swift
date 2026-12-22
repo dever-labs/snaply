@@ -29,10 +29,10 @@ enum DiagnosticReport {
             "Gap: \(Int(config.gap)), restore size: \(config.restoreSizeOnUnsnap), all displays: \(config.showOverlayOnAllDisplays)",
         ]
         if let configProblem { lines.append("Config problem: \(configProblem)") }
-        lines.append("Displays:")
+        lines.append("Displays (layouts per combination: \(config.layoutsPerDisplaySet)):")
         for screen in Screens.all() {
             let geometry = screen.geometry
-            let layout = config.layout(forDisplay: geometry.id, aspectRatio: geometry.aspectRatio)
+            let layout = config.layout(forDisplay: geometry.id, aspectRatio: geometry.aspectRatio, connected: Screens.connectedIDs)
             let zones = Geometry.place(layout, on: geometry, gap: config.gap)
             lines.append(
                 "  \(Log.describe(geometry.frame)) usable \(Log.describe(geometry.visibleFrame)), \(layout.zones.count) zones: "

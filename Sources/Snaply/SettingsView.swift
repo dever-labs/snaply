@@ -204,6 +204,12 @@ struct SettingsView: View {
                             .frame(width: 44, alignment: .trailing)
                     }
                 }
+                Toggle("Remember layouts per combination of displays", isOn: model.binding(\.layoutsPerDisplaySet))
+                if model.config.layoutsPerDisplaySet {
+                    Text("A layout you choose for a display is remembered for the displays connected at that moment. The laptop panel can then use one layout beside your desk monitor and another on its own. A combination you have not chosen for uses the display's first choice.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Text("Zones are edited per display from the Snaply menu bar icon.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

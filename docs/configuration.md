@@ -45,6 +45,8 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `restoreSizeOnUnsnap` | bool | Give a window its old size back when it is dragged out of a zone. A window leaving a zone at the right or bottom edge of the display gets the rest of its size when it is dropped, as far as it fits there |
 | `showOverlayOnAllDisplays` | bool | Show zones on every display during a drag, or only the one under the pointer |
 | `diagnostics` | bool, default `false` | Write what Snaply does to `~/Library/Logs/Snaply/snaply.log` (see [security and privacy](security-and-privacy.md)) |
+| `layoutsPerDisplaySet` | bool, default `false` | Remember a display's layout per combination of connected displays; see [zones and displays](zones-and-displays.md#layouts-per-combination-of-displays-opt-in) |
+| `displaySetLayouts` | object | Written by the app when the option is on: combination (display UUIDs, sorted, joined with `+`) → display UUID → layout id |
 | `layouts[].id` | string | Unique; referenced by `displayLayouts` |
 | `layouts[].allowOverlap` | bool, default `false` | Editor behaviour only: tiled with linked edges, or free to overlap |
 | `layouts[].zones[].id` | integer ≥ 1 | The zone number |

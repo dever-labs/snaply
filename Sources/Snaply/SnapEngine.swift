@@ -34,7 +34,7 @@ final class SnapEngine {
     private var restoreGeneration = 0
 
     func placedZones(on screen: ScreenGeometry) -> [PlacedZone] {
-        let layout = config.layout(forDisplay: screen.id, aspectRatio: screen.aspectRatio)
+        let layout = config.layout(forDisplay: screen.id, aspectRatio: screen.aspectRatio, connected: Screens.connectedIDs)
         return Geometry.place(layout, on: screen, gap: config.gap)
     }
 

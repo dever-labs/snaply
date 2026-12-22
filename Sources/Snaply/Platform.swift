@@ -30,6 +30,11 @@ enum Screens {
         }
     }
 
+    /// Ids of every connected display: what a layout choice can depend on.
+    static var connectedIDs: [String] {
+        NSScreen.screens.map(identifier(of:))
+    }
+
     static var pointer: CGPoint {
         Geometry.flipped(NSEvent.mouseLocation, primaryHeight: primaryHeight)
     }
