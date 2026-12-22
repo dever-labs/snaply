@@ -410,6 +410,50 @@ public enum EditorGeometry {
 
     static let epsilon = 1e-6
 
+    public enum Field: CaseIterable {
+        case x, y, width, height
+    }
+
+    /// Sets one number of a zone, as typed into the editor (a fraction of the
+    /// usable area). In a tiled layout that moves an edge, and the zones
+    /// sharing it follow: the left or top edge for x and y, the right or
+    /// bottom edge for width and height, or the opposite one for a zone that
+    /// already ends at the display edge. With overlap allowed, x and y move the
+    /// zone and width and height resize it, kept on the display.
+    public static func setting(
+        _ field: Field, ofZone id: Int, to value: Double, in zones: [Zone], allowOverlap: Bool,
+        minimum: Double = Zone.minimumSize
+    ) -> [Zone] {
+        guard value.isFinite, let index = zones.firstIndex(where: { $0.id == id }) else { return zones }
+        let zone = zones[index]
+        if allowOverlap {
+            var copy = zone
+            switch field {
+            case .x: copy.x = min(max(value, 0), 1 - zone.width)
+            case .y: copy.y = min(max(value, 0), 1 - zone.height)
+            case .width: copy.width = min(max(value, minimum), 1 - zone.x)
+            case .height: copy.height = min(max(value, minimum), 1 - zone.y)
+            }
+            var result = zones
+            result[index] = copy
+            return result
+        }
+        switch field {
+        case .x: return movingEdge(.left, ofZone: id, to: value, in: zones, minimum: minimum)
+        case .y: return movingEdge(.top, ofZone: id, to: value, in: zones, minimum: minimum)
+        case .width:
+            let atEdge = zone.x + zone.width >= 1 - epsilon && zone.x > epsilon
+            return atEdge
+                ? movingEdge(.left, ofZone: id, to: 1 - value, in: zones, minimum: minimum)
+                : movingEdge(.right, ofZone: id, to: zone.x + value, in: zones, minimum: minimum)
+        case .height:
+            let atEdge = zone.y + zone.height >= 1 - epsilon && zone.y > epsilon
+            return atEdge
+                ? movingEdge(.top, ofZone: id, to: 1 - value, in: zones, minimum: minimum)
+                : movingEdge(.bottom, ofZone: id, to: zone.y + value, in: zones, minimum: minimum)
+        }
+    }
+
     /// Splits a zone in two equal parts. The first half keeps the id.
     public static func split(_ zone: Zone, vertically: Bool, newID: Int) -> (Zone, Zone) {
         if vertically {
