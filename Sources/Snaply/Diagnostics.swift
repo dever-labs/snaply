@@ -39,7 +39,8 @@ enum DiagnosticReport {
                     + zones.map { "\($0.id)\(Log.describe($0.frame))" }.joined(separator: " "))
         }
         if config.diagnostics {
-            lines.append("Log (\(Log.shared.url.path)):")
+            // Not the full path: it holds the account name, and the report is meant to be pasted.
+            lines.append("Log (~/Library/Logs/Snaply/\(Log.shared.url.lastPathComponent)):")
             lines.append(contentsOf: Log.shared.tail(200).map { "  " + $0 })
         } else {
             lines.append("Diagnostic log: off (Settings → Diagnostics)")

@@ -14,11 +14,12 @@ final class AppLogicTests: XCTestCase {
         var config = Config()
         config.layouts = [
             Layout(id: "a", name: "A", zones: (1...11).map { Zone(id: $0, x: 0, y: 0, width: 0.05, height: 1) }),
-            Layout(id: "b", name: "B", zones: [Zone(id: 1, x: 0, y: 0, width: 1, height: 1)]),
+            Layout(id: "b", name: "B", zones: [Zone(id: 1, x: 0, y: 0, width: 1, height: 1), Zone(id: 500, x: 0, y: 0, width: 1, height: 1)]),
         ]
         model.config = config
         let actions = model.shortcutActions
-        XCTAssertEqual(actions.prefix(11), (1...11).map { ShortcutAction.zone($0) }[...])
+        XCTAssertEqual(actions.prefix(12), ((1...11).map { ShortcutAction.zone($0) } + [.zone(500)])[...])
+        XCTAssertEqual(actions.count, 12 + 7, "A zone numbered 500 must not add 500 rows.")
         XCTAssertEqual(actions.suffix(7), [.next, .previous, .nextDisplay, .previousDisplay, .nextLayout, .layout("a"), .layout("b")])
         XCTAssertEqual(ShortcutTitles.title(of: .layout("b"), layouts: config.layouts), "Layout “B”")
     }
