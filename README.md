@@ -40,6 +40,7 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 - Full-screen editor on the display itself: **draw, move, resize, split, renumber, delete**
 - Zones **tile**: drag a divider and the zones on both sides resize together
 - Edges stick to other zones and to halves, thirds and quarters
+- **Type exact numbers** for a zone's position and size in points, and **undo** any step with ⌘Z
 - Start from a template — Full Screen, columns, rows, grids, Main + Stack, Ultrawide — or from nothing
 - Overlapping or nested zones are available as a per-layout option
 

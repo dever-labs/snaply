@@ -13,6 +13,10 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
     /// The display this editor covers.
     let displayID: String
     private let overlapBox = NSButton(checkboxWithTitle: "Allow overlapping zones", target: nil, action: nil)
+    private var numberFields: [EditorGeometry.Field: NSTextField] = [:]
+    private let undoButton = NSButton(title: "Undo", target: nil, action: nil)
+    private let redoButton = NSButton(title: "Redo", target: nil, action: nil)
+    private var applyingNumber = false
     private var onFinish: ((Layout?) -> Void)?
 
     init(screen: ResolvedScreen, layout: Layout, onFinish: @escaping (Layout?) -> Void) {
@@ -51,7 +55,9 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         canvas.allowOverlap = layout.allowOverlap
         canvas.onSave = { [weak self] in self?.finish(save: true) }
         canvas.onCancel = { [weak self] in self?.finish(save: false) }
+        canvas.onChange = { [weak self] in self?.refreshPanel() }
         buildPanel(layoutName: layout.name)
+        refreshPanel()
 
         let visible = screen.screen.visibleFrame
         panel.setFrameOrigin(
@@ -95,6 +101,8 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
     }
 
     private func finish(save: Bool) {
+        // A number still being typed counts.
+        if save, let editing = numberFields.values.first(where: { $0.currentEditor() != nil }) { numberEntered(editing) }
         var result: Layout?
         if save {
             guard !canvas.zones.isEmpty else {
@@ -142,7 +150,7 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         let hint = NSTextField(
             wrappingLabelWithString:
                 "Drag on empty space to draw a zone. Drag a zone onto another to swap them, or into free space to move it. Drag an edge to resize; zones sharing that edge resize with it. "
-                + "Press 1–9 to renumber the selected zone, ⌫ to delete it. Edges stick to other zones and to halves, thirds and quarters. "
+                + "Press 1–9 to renumber the selected zone, ⌫ to delete it, ⌘Z to undo. Type exact numbers for the selected zone in the fields above. Edges stick to other zones and to halves, thirds and quarters. "
                 + "Lock Width and Lock Height keep a zone the same size in points on other displays that are large enough."
         )
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -151,7 +159,40 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelEditing))
         cancel.keyEquivalent = "\u{1b}"
         let save = NSButton(title: "Save", target: self, action: #selector(saveEditing))
-        save.keyEquivalent = "\r"
+        // No Return key equivalent: in a number field Return applies the number.
+        // With the zones in focus, Return and ⌘S save.
+        save.toolTip = "Return or ⌘S"
+
+        var numberViews: [NSView] = []
+        let labels: [(EditorGeometry.Field, String, String)] = [
+            (.x, "X", "Left edge, in points from the left of the usable area"),
+            (.y, "Y", "Top edge, in points from the top of the usable area"),
+            (.width, "W", "Width in points on this display"), (.height, "H", "Height in points on this display"),
+        ]
+        for (field, label, help) in labels {
+            let input = NSTextField()
+            input.alignment = .right
+            input.placeholderString = "–"
+            input.toolTip = help
+            input.target = self
+            input.action = #selector(numberEntered(_:))
+            // Also when the field is left by Tab or a click: a typed number is never dropped silently.
+            input.cell?.sendsActionOnEndEditing = true
+            input.tag = EditorGeometry.Field.allCases.firstIndex(of: field) ?? 0
+            input.widthAnchor.constraint(equalToConstant: 62).isActive = true
+            numberFields[field] = input
+            numberViews += [NSTextField(labelWithString: label), input]
+        }
+        numberViews.append(NSTextField(labelWithString: "pt"))
+        undoButton.target = self
+        undoButton.action = #selector(undoEdit)
+        undoButton.toolTip = "⌘Z"
+        redoButton.target = self
+        redoButton.action = #selector(redoEdit)
+        redoButton.toolTip = "⇧⌘Z"
+        let numberSpacer = NSView()
+        numberSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let numberRow = NSStackView(views: numberViews + [numberSpacer, undoButton, redoButton])
 
         overlapBox.target = self
         overlapBox.action = #selector(toggleOverlap)
@@ -165,13 +206,13 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let buttonRow = NSStackView(views: [spacer, cancel, save])
 
-        let stack = NSStackView(views: [nameRow, toolRow, overlapBox, hint, buttonRow])
+        let stack = NSStackView(views: [nameRow, toolRow, numberRow, overlapBox, hint, buttonRow])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        for row in [nameRow, toolRow, buttonRow] as [NSView] {
+        for row in [nameRow, toolRow, numberRow, buttonRow] as [NSView] {
             row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -28).isActive = true
         }
         hint.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -28).isActive = true
@@ -196,6 +237,47 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
         canvas.replaceZones(templates[item.tag].zones)
     }
 
+    /// Shows the selected zone's numbers and what can be undone.
+    private func refreshPanel() {
+        let values = canvas.selectedPoints
+        for (field, input) in numberFields {
+            // Leave a field alone while it is being typed in.
+            guard input.currentEditor() == nil else { continue }
+            input.isEnabled = values != nil
+            input.stringValue = values?[field].map { String(Int($0)) } ?? ""
+        }
+        undoButton.isEnabled = canvas.canUndo
+        redoButton.isEnabled = canvas.canRedo
+    }
+
+    @objc private func numberEntered(_ sender: NSTextField) {
+        let fields = EditorGeometry.Field.allCases
+        // Ending the edit below sends this action once more.
+        guard fields.indices.contains(sender.tag), !applyingNumber else { return }
+        applyingNumber = true
+        defer { applyingNumber = false }
+        let text = sender.stringValue.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        let shown = canvas.selectedPoints?[fields[sender.tag]].map { String(Int($0)) }
+        if let value = Double(text) {
+            // Leaving a field untouched must not move anything: the fields show whole points.
+            if text != shown { canvas.setSelected(fields[sender.tag], points: value) }
+        } else if !text.isEmpty {
+            NSSound.beep()
+        }
+        if let event = NSApp.currentEvent, event.type == .keyDown, [36, 76].contains(Int(event.keyCode)) {
+            // Return: back to the zones, so Return and ⌘Z work on them again.
+            // Tab or a click keeps the focus where the user put it.
+            panel.makeFirstResponder(nil)
+            window.makeKey()
+            window.makeFirstResponder(canvas)
+        }
+        // Show what the number became; the field that was just left is free to update.
+        DispatchQueue.main.async { [weak self] in self?.refreshPanel() }
+    }
+
+    @objc private func undoEdit() { canvas.undo() }
+    @objc private func redoEdit() { canvas.redo() }
+
     @objc private func splitVertically() { canvas.splitSelected(vertically: true) }
     @objc private func splitHorizontally() { canvas.splitSelected(vertically: false) }
     @objc private func toggleOverlap() { canvas.allowOverlap = overlapBox.state == .on }
@@ -213,16 +295,53 @@ final class EditorWindow: NSWindow {
 }
 
 final class EditorCanvas: NSView {
-    private(set) var zones: [Zone]
+    private(set) var zones: [Zone] {
+        didSet { if zones != oldValue { onChange?() } }
+    }
     var onSave: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// Zones, selection or undo history changed.
+    var onChange: (() -> Void)?
+
+    private var history = EditHistory<[Zone]>()
+    private var zonesAtMouseDown: [Zone]?
+    var canUndo: Bool { history.canUndo }
+    var canRedo: Bool { history.canRedo }
+
+    /// Runs one editing command as a single undo step.
+    private func edit(_ change: () -> Void) {
+        let before = zones
+        change()
+        history.record(before: before, after: zones)
+        needsDisplay = true
+        onChange?()
+    }
+
+    func undo() {
+        guard let previous = history.undo(from: zones) else { return NSSound.beep() }
+        restore(previous)
+    }
+
+    func redo() {
+        guard let next = history.redo(from: zones) else { return NSSound.beep() }
+        restore(next)
+    }
+
+    private func restore(_ state: [Zone]) {
+        zones = state
+        if let id = selectedID, !zones.contains(where: { $0.id == id }) { selectedID = nil }
+        needsDisplay = true
+        onChange?()
+    }
     /// When false (the default) zones tile: shared edges move together and
     /// zones cannot be drawn or moved on top of each other.
     var allowOverlap = false
 
     /// The usable part of the display (below the menu bar, beside the Dock), in view coordinates.
     private let area: CGRect
-    private var selectedID: Int?
+    private(set) var selectedID: Int? {
+        didSet { if selectedID != oldValue { onChange?() } }
+    }
     private var draft: Zone?
     private var drag: Drag?
     /// The zone a dragged zone would trade places with if dropped now.
@@ -264,16 +383,54 @@ final class EditorCanvas: NSView {
     // MARK: Editing commands
 
     func replaceZones(_ new: [Zone]) {
-        zones = new
-        selectedID = nil
-        needsDisplay = true
+        edit {
+            zones = new
+            selectedID = nil
+        }
     }
 
     func deleteSelected() {
         guard let id = selectedID else { return NSSound.beep() }
-        zones.removeAll { $0.id == id }
-        selectedID = nil
+        edit {
+            zones.removeAll { $0.id == id }
+            selectedID = nil
+        }
+    }
+
+    func select(_ id: Int?) {
+        selectedID = id
         needsDisplay = true
+    }
+
+    /// Position and size of the selected zone in points on this display.
+    var selectedPoints: [EditorGeometry.Field: Double]? {
+        guard let id = selectedID, let zone = zones.first(where: { $0.id == id }) else { return nil }
+        return [
+            .x: (zone.x * Double(area.width)).rounded(), .y: (zone.y * Double(area.height)).rounded(),
+            .width: points(zone), .height: pointsTall(zone),
+        ]
+    }
+
+    /// Sets one number of the selected zone, given in points on this display.
+    func setSelected(_ field: EditorGeometry.Field, points value: Double) {
+        guard let id = selectedID else { return NSSound.beep() }
+        let length = Double(field == .x || field == .width ? area.width : area.height)
+        guard length > 0 else { return }
+        edit {
+            let before = zones
+            var result = EditorGeometry.setting(field, ofZone: id, to: value / length, in: zones, allowOverlap: allowOverlap)
+            // A locked zone that was resized stays locked, at its new size.
+            for index in result.indices {
+                guard let old = before.first(where: { $0.id == result[index].id }) else { continue }
+                if result[index].fixedWidth != nil, old.width != result[index].width, locksApply(before) {
+                    result[index].fixedWidth = points(result[index])
+                }
+                if result[index].fixedHeight != nil, old.height != result[index].height, heightLocksApply(before) {
+                    result[index].fixedHeight = pointsTall(result[index])
+                }
+            }
+            zones = result
+        }
     }
 
     func splitSelected(vertically: Bool) {
@@ -282,9 +439,10 @@ final class EditorCanvas: NSView {
         guard (vertically ? zone.width : zone.height) >= Zone.minimumSize * 2 else { return NSSound.beep() }
         let newID = Layout(name: "", zones: zones).nextFreeZoneID
         let (first, second) = EditorGeometry.split(zone, vertically: vertically, newID: newID)
-        zones[index] = first
-        zones.append(second)
-        needsDisplay = true
+        edit {
+            zones[index] = first
+            zones.append(second)
+        }
     }
 
     /// Width of a zone in points on this display.
@@ -299,22 +457,21 @@ final class EditorCanvas: NSView {
 
     func toggleFixedHeightOfSelected() {
         guard let id = selectedID, let index = zones.firstIndex(where: { $0.id == id }) else { return NSSound.beep() }
-        zones[index].fixedHeight = zones[index].fixedHeight == nil ? pointsTall(zones[index]) : nil
-        needsDisplay = true
+        edit { zones[index].fixedHeight = zones[index].fixedHeight == nil ? pointsTall(zones[index]) : nil }
     }
 
     func toggleFixedWidthOfSelected() {
         guard let id = selectedID, let index = zones.firstIndex(where: { $0.id == id }) else { return NSSound.beep() }
-        zones[index].fixedWidth = zones[index].fixedWidth == nil ? points(zones[index]) : nil
-        needsDisplay = true
+        edit { zones[index].fixedWidth = zones[index].fixedWidth == nil ? points(zones[index]) : nil }
     }
 
     private func renumberSelected(to newID: Int) {
         guard let id = selectedID, let index = zones.firstIndex(where: { $0.id == id }), newID != id else { return }
-        if let other = zones.firstIndex(where: { $0.id == newID }) { zones[other].id = id }
-        zones[index].id = newID
-        selectedID = newID
-        needsDisplay = true
+        edit {
+            if let other = zones.firstIndex(where: { $0.id == newID }) { zones[other].id = id }
+            zones[index].id = newID
+            selectedID = newID
+        }
     }
 
     // MARK: Coordinates
@@ -369,7 +526,20 @@ final class EditorCanvas: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        let point = convert(event.locationInWindow, from: nil)
+        press(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        drag(to: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        release()
+    }
+
+    /// The mouse went down at a point of the view.
+    func press(at point: CGPoint) {
+        zonesAtMouseDown = zones
         if let zone = zone(at: point) {
             selectedID = zone.id
             let edges = edges(of: zone, near: point)
@@ -391,9 +561,9 @@ final class EditorCanvas: NSView {
         Geometry.fixedHeightsApply(zones, areaHeight: Double(area.height))
     }
 
-    override func mouseDragged(with event: NSEvent) {
+    /// The pressed mouse moved to a point of the view.
+    func drag(to viewPoint: CGPoint) {
         guard let drag else { return }
-        let viewPoint = convert(event.locationInWindow, from: nil)
         let p = normalized(viewPoint)
         let thresholdX = Double(10 / area.width), thresholdY = Double(10 / area.height)
         let minimum = Zone.minimumSize
@@ -485,7 +655,13 @@ final class EditorCanvas: NSView {
         needsDisplay = true
     }
 
-    override func mouseUp(with event: NSEvent) {
+    /// The mouse came up: one drag is one undo step.
+    func release() {
+        defer {
+            if let before = zonesAtMouseDown { history.record(before: before, after: zones) }
+            zonesAtMouseDown = nil
+            onChange?()
+        }
         if case .create = drag, let draft, draft.width >= Zone.minimumSize, draft.height >= Zone.minimumSize {
             zones.append(draft)
             selectedID = draft.id
@@ -515,7 +691,9 @@ final class EditorCanvas: NSView {
         case 51, 117: deleteSelected()  // delete, forward delete
         default:
             let characters = event.charactersIgnoringModifiers ?? ""
-            if command, characters == "s" {
+            if command, characters.lowercased() == "z" {
+                event.modifierFlags.contains(.shift) ? redo() : undo()
+            } else if command, characters == "s" {
                 onSave?()
             } else if let digit = Int(characters), (1...9).contains(digit), selectedID != nil {
                 renumberSelected(to: digit)

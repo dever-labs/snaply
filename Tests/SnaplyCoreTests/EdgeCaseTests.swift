@@ -356,4 +356,84 @@ final class EdgeCaseTests: XCTestCase {
         XCTAssertEqual(zone.transposed.transposed, zone)
         XCTAssertEqual(zone.transposed.fixedWidth, 600)
     }
+
+    // MARK: Undo history
+
+    func testHistoryUndoesAndRedoesInOrder() {
+        var history = EditHistory<Int>()
+        XCTAssertFalse(history.canUndo)
+        history.record(before: 1, after: 2)
+        history.record(before: 2, after: 3)
+        history.record(before: 3, after: 3)  // nothing changed: not a step
+        XCTAssertEqual(history.undo(from: 3), 2)
+        XCTAssertEqual(history.undo(from: 2), 1)
+        XCTAssertNil(history.undo(from: 1))
+        XCTAssertTrue(history.canRedo)
+        XCTAssertEqual(history.redo(from: 1), 2)
+        XCTAssertEqual(history.redo(from: 2), 3)
+        XCTAssertNil(history.redo(from: 3))
+    }
+
+    func testANewChangeDropsWhatWasUndoneAndOldStepsFallOff() {
+        var history = EditHistory<Int>(limit: 3)
+        history.record(before: 1, after: 2)
+        XCTAssertEqual(history.undo(from: 2), 1)
+        history.record(before: 1, after: 5)
+        XCTAssertFalse(history.canRedo)
+        for value in 5..<10 { history.record(before: value, after: value + 1) }
+        XCTAssertEqual(history.undo(from: 10), 9)
+        XCTAssertEqual(history.undo(from: 9), 8)
+        XCTAssertEqual(history.undo(from: 8), 7)
+        XCTAssertNil(history.undo(from: 7), "Only the last three steps are kept.")
+    }
+
+    // MARK: Typing a zone's numbers
+
+    func testTypedWidthMovesTheSharedEdgeInATiledLayout() {
+        let zones = [Zone(id: 1, x: 0, y: 0, width: 0.5, height: 1), Zone(id: 2, x: 0.5, y: 0, width: 0.5, height: 1)]
+        let wider = EditorGeometry.setting(.width, ofZone: 1, to: 0.6, in: zones, allowOverlap: false)
+        XCTAssertEqual(wider[0].width, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(wider[1].x, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(wider[1].width, 0.4, accuracy: 1e-9)
+        // The zone at the right edge grows to the left: its right edge has nowhere to go.
+        let right = EditorGeometry.setting(.width, ofZone: 2, to: 0.7, in: zones, allowOverlap: false)
+        XCTAssertEqual(right[1].x, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(right[1].width, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(right[0].width, 0.3, accuracy: 1e-9)
+        // x moves the left edge.
+        let moved = EditorGeometry.setting(.x, ofZone: 2, to: 0.25, in: zones, allowOverlap: false)
+        XCTAssertEqual(moved[0].width, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(moved[1].width, 0.75, accuracy: 1e-9)
+    }
+
+    func testTypedHeightWorksLikeWidth() {
+        let zones = [Zone(id: 1, x: 0, y: 0, width: 1, height: 0.5), Zone(id: 2, x: 0, y: 0.5, width: 1, height: 0.5)]
+        let taller = EditorGeometry.setting(.height, ofZone: 1, to: 0.75, in: zones, allowOverlap: false)
+        XCTAssertEqual(taller[0].height, 0.75, accuracy: 1e-9)
+        XCTAssertEqual(taller[1].y, 0.75, accuracy: 1e-9)
+        let bottom = EditorGeometry.setting(.height, ofZone: 2, to: 0.2, in: zones, allowOverlap: false)
+        XCTAssertEqual(bottom[1].y, 0.8, accuracy: 1e-9)
+        XCTAssertEqual(bottom[0].height, 0.8, accuracy: 1e-9)
+    }
+
+    func testTypedNumbersNeverSqueezeANeighbourAway() {
+        let zones = [Zone(id: 1, x: 0, y: 0, width: 0.5, height: 1), Zone(id: 2, x: 0.5, y: 0, width: 0.5, height: 1)]
+        let greedy = EditorGeometry.setting(.width, ofZone: 1, to: 5, in: zones, allowOverlap: false)
+        XCTAssertEqual(greedy[1].width, Zone.minimumSize, accuracy: 1e-9)
+        XCTAssertEqual(greedy[0].width + greedy[1].width, 1, accuracy: 1e-9)
+        XCTAssertEqual(EditorGeometry.setting(.width, ofZone: 1, to: .nan, in: zones, allowOverlap: false), zones)
+        XCTAssertEqual(EditorGeometry.setting(.width, ofZone: 9, to: 0.3, in: zones, allowOverlap: false), zones)
+    }
+
+    func testTypedNumbersWithOverlapAllowedTouchOnlyThatZone() {
+        let zones = [Zone(id: 1, x: 0.1, y: 0.1, width: 0.3, height: 0.3), Zone(id: 2, x: 0.2, y: 0.2, width: 0.5, height: 0.5)]
+        let moved = EditorGeometry.setting(.x, ofZone: 1, to: 0.95, in: zones, allowOverlap: true)
+        XCTAssertEqual(moved[0].x, 0.7, accuracy: 1e-9, "Moved, and kept on the display.")
+        XCTAssertEqual(moved[0].width, 0.3)
+        XCTAssertEqual(moved[1], zones[1])
+        let resized = EditorGeometry.setting(.height, ofZone: 1, to: 2, in: zones, allowOverlap: true)
+        XCTAssertEqual(resized[0].height, 0.9, accuracy: 1e-9)
+        let tiny = EditorGeometry.setting(.width, ofZone: 1, to: 0, in: zones, allowOverlap: true)
+        XCTAssertEqual(tiny[0].width, Zone.minimumSize)
+    }
 }

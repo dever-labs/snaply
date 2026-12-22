@@ -85,4 +85,121 @@ final class AppLogicTests: XCTestCase {
         XCTAssertEqual(ShortcutTitles.keyEquivalent(for: kVK_ANSI_L), "l")
         XCTAssertNil(ShortcutTitles.keyEquivalent(for: kVK_F1))
     }
+
+    // MARK: Zone editor
+
+    /// A canvas for a 1000 × 800 display with nothing reserved, so view points are easy to read.
+    private func canvas(_ zones: [Zone] = []) -> EditorCanvas {
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        return EditorCanvas(frame: area, area: area, zones: zones)
+    }
+
+    private var halves: [Zone] {
+        [Zone(id: 1, x: 0, y: 0, width: 0.5, height: 1), Zone(id: 2, x: 0.5, y: 0, width: 0.5, height: 1)]
+    }
+
+    private func drag(_ canvas: EditorCanvas, from start: CGPoint, to end: CGPoint) {
+        canvas.press(at: start)
+        for step in 1...10 {
+            let t = CGFloat(step) / 10
+            canvas.drag(to: CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+        }
+        canvas.release()
+    }
+
+    func testDraggingOnEmptySpaceDrawsAZone() {
+        let canvas = canvas()
+        drag(canvas, from: CGPoint(x: 100, y: 80), to: CGPoint(x: 400, y: 480))
+        XCTAssertEqual(canvas.zones.count, 1)
+        let zone = canvas.zones[0]
+        XCTAssertEqual(zone.id, 1)
+        XCTAssertEqual(zone.x, 0.1, accuracy: 0.011)
+        XCTAssertEqual(zone.width, 0.3, accuracy: 0.03)
+        XCTAssertEqual(zone.height, 0.5, accuracy: 0.03)
+        XCTAssertEqual(canvas.selectedID, 1, "A new zone is selected.")
+        // Too small to be a zone: nothing is added.
+        drag(canvas, from: CGPoint(x: 700, y: 700), to: CGPoint(x: 705, y: 705))
+        XCTAssertEqual(canvas.zones.count, 1)
+    }
+
+    func testDraggingASharedEdgeResizesBothZones() {
+        let canvas = canvas(halves)
+        drag(canvas, from: CGPoint(x: 497, y: 400), to: CGPoint(x: 617, y: 400))
+        XCTAssertEqual(canvas.zones[0].width, 0.617, accuracy: 0.02)
+        XCTAssertEqual(canvas.zones[1].x, canvas.zones[0].width, accuracy: 1e-9)
+        XCTAssertEqual(canvas.zones[0].width + canvas.zones[1].width, 1, accuracy: 1e-9)
+    }
+
+    func testDraggingAZoneOntoAnotherSwapsThem() {
+        let canvas = canvas(halves)
+        drag(canvas, from: CGPoint(x: 250, y: 400), to: CGPoint(x: 750, y: 400))
+        XCTAssertEqual(canvas.zones.first { $0.id == 1 }?.x, 0.5)
+        XCTAssertEqual(canvas.zones.first { $0.id == 2 }?.x, 0)
+    }
+
+    func testEveryEditIsOneUndoStep() {
+        let canvas = canvas(halves)
+        XCTAssertFalse(canvas.canUndo)
+        canvas.select(1)
+        canvas.splitSelected(vertically: false)
+        XCTAssertEqual(canvas.zones.count, 3)
+        drag(canvas, from: CGPoint(x: 497, y: 200), to: CGPoint(x: 600, y: 200))
+        let afterDrag = canvas.zones
+        canvas.select(2)
+        canvas.deleteSelected()
+        XCTAssertEqual(canvas.zones.count, 2)
+
+        canvas.undo()
+        XCTAssertEqual(canvas.zones, afterDrag, "Undo brings the deleted zone back.")
+        canvas.undo()
+        XCTAssertEqual(canvas.zones.first { $0.id == 1 }?.width, 0.5, "A whole drag is one step.")
+        canvas.undo()
+        XCTAssertEqual(canvas.zones, halves)
+        XCTAssertFalse(canvas.canUndo)
+        canvas.redo()
+        canvas.redo()
+        XCTAssertEqual(canvas.zones, afterDrag)
+        // A click that changes nothing is not a step.
+        canvas.press(at: CGPoint(x: 800, y: 400))
+        canvas.release()
+        canvas.undo()
+        XCTAssertEqual(canvas.zones.first { $0.id == 1 }?.width, 0.5)
+    }
+
+    func testNumbersCanBeTypedForTheSelectedZone() {
+        let canvas = canvas(halves)
+        XCTAssertNil(canvas.selectedPoints)
+        canvas.select(1)
+        XCTAssertEqual(canvas.selectedPoints, [.x: 0, .y: 0, .width: 500, .height: 800])
+        canvas.setSelected(.width, points: 620)
+        XCTAssertEqual(canvas.selectedPoints?[.width], 620)
+        XCTAssertEqual(canvas.zones[1].x, 0.62, accuracy: 1e-9)
+        XCTAssertEqual(canvas.zones[1].width, 0.38, accuracy: 1e-9)
+        canvas.undo()
+        XCTAssertEqual(canvas.zones, halves)
+    }
+
+    func testALockedZoneKeepsItsLockAtTheTypedSize() {
+        let canvas = canvas(halves)
+        canvas.select(1)
+        canvas.toggleFixedWidthOfSelected()
+        XCTAssertEqual(canvas.zones[0].fixedWidth, 500)
+        canvas.setSelected(.width, points: 640)
+        XCTAssertEqual(canvas.zones[0].fixedWidth, 640)
+        canvas.toggleFixedHeightOfSelected()
+        XCTAssertEqual(canvas.zones[0].fixedHeight, 800)
+        canvas.toggleFixedHeightOfSelected()
+        XCTAssertNil(canvas.zones[0].fixedHeight)
+    }
+
+    func testTheEditorReportsChangesToItsPanel() {
+        let canvas = canvas(halves)
+        var changes = 0
+        canvas.onChange = { changes += 1 }
+        canvas.select(2)
+        XCTAssertGreaterThan(changes, 0, "Selecting a zone must refresh the number fields.")
+        changes = 0
+        canvas.setSelected(.width, points: 300)
+        XCTAssertGreaterThan(changes, 0)
+    }
 }
