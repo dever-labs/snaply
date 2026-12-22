@@ -11,7 +11,7 @@ Snaply asks for Accessibility access, one of the most powerful permissions on ma
 | Toggle an app's `AXEnhancedUserInterface` flag during a move | Yes, restored immediately |
 | Read window titles, text or any other content | **No** |
 | Press buttons, type, or otherwise drive other apps | **No** |
-| See key presses | **No.** The event monitor is registered for mouse down / dragged / up and modifier changes only. Shortcuts are delivered by the system, and only the registered combinations |
+| See key presses | **No.** The event monitor is registered for mouse down / dragged / up and modifier changes only. Shortcuts are delivered by the system, and only the registered combinations. The one exception is inside Snaply's own Settings window: while you record a shortcut it reads the keys you press there |
 | Change or block input | **Not possible:** global monitors receive copies |
 | See screen content | **No.** No Screen Recording permission; window titles are never requested |
 
@@ -24,8 +24,9 @@ All Accessibility calls are in one file, `Sources/Snaply/Platform.swift`. The at
 | Layouts and settings | `config.json` in your Library | Never |
 | Diagnostic log, only while `diagnostics` is on | `~/Library/Logs/Snaply/snaply.log` and one older `snaply.log.1`, 256 KB each at most, readable by you only. Holds what Snaply decided and window frames; no titles, app names or text | Never. **Copy Diagnostics** puts the last 200 lines on the clipboard when you choose it |
 | Pre-snap window sizes | In memory only | Never |
+| The clipboard | Written only when you choose **Copy Diagnostics**; never read | Never |
 | "macOS tiling question answered" flag | Snaply's own preferences | Never |
-| Logs, analytics, crash reports | Not written | — |
+| Analytics, usage data, crash reports | Not collected, not written | — |
 
 Snaply opens **no network connections**. There is no update checker; updates come through Homebrew.
 
@@ -53,4 +54,4 @@ Only when you choose **Turn Off** in the macOS tiling question or in Settings: t
 
 ## Checking it yourself
 
-Search the sources for `AXUIElement`, `addGlobalMonitorForEvents`, `Process(` and `URLSession` (the last has no matches). The app target is about 2,500 lines.
+Search the sources for `AXUIElement`, `addGlobalMonitorForEvents`, `Process(` and `URLSession` (the last has no matches). `NSPasteboard` appears once, for Copy Diagnostics. The app target is about 2,800 lines.

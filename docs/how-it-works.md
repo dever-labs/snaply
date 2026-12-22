@@ -1,6 +1,6 @@
 # How it works
 
-Snaply is a menu bar agent. It watches for two things — a window being dragged with the trigger key held, and a zone shortcut — and in both cases ends by setting one window's position and size.
+Snaply is a menu bar agent. It watches for two things — a window being dragged, and a shortcut — and in almost every case ends by setting one window's position and size. (The exception is a shortcut that switches a display's layout.)
 
 ## The ideas the design rests on
 
@@ -33,9 +33,11 @@ flowchart TB
     end
     subgraph core["SnaplyCore (Foundation + CoreGraphics only)"]
         models[Zone · Layout · Config]
-        geometry[Geometry · EditorGeometry]
+        geometry[Geometry · EditorGeometry · EditHistory]
+        shortcuts[Shortcuts]
         store[ConfigStore · ConfigWatcher]
         templates[Templates]
+        log[DiagnosticLog · AccessStatus]
     end
     delegate --> drag & hotkeys & engine & editor
     drag --> engine & overlay & platform
@@ -45,12 +47,14 @@ flowchart TB
 
 | Where | What |
 |---|---|
-| `Sources/SnaplyCore` | Data model, all geometry, config load / save / repair / watch, layout templates. No UI, no OS services. Unit tested. |
+| `Sources/SnaplyCore` | Data model, all geometry, which keys do what (`Shortcuts.swift`), the editor's rules and undo history, config load / save / repair / watch, layout templates, the diagnostic log file. No UI, no OS services. Unit tested. |
 | `Sources/Snaply/Platform.swift` | The only file that talks to Accessibility and the window list. |
 | `Sources/Snaply/DragSnapController.swift` | State machine for one mouse gesture. |
 | `Sources/Snaply/SnapEngine.swift` | Resolves zones for a display, snaps a window, remembers and restores pre-snap sizes. |
 | `Sources/Snaply/HotkeyManager.swift` | Registers the shortcuts, reports the ones another app owns. |
 | `Sources/Snaply/Overlay.swift`, `ZoneEditor.swift` | The zone overlay during a drag; the full-screen editor. |
+| `Sources/Snaply/SettingsView.swift`, `PermissionView.swift` | The Settings window, including the shortcut recorder; the permission window. |
+| `Sources/Snaply/Diagnostics.swift` | Writes to the opt-in log and builds the **Copy Diagnostics** report. |
 | `Sources/Snaply/AppDelegate.swift` | Composition root. Holds the one authoritative `Config`; `apply(_:persist:)` is the only place it changes. |
 | `Sources/SnaplyMain` | The executable: one line that starts the app. The app code is a library (`SnaplyApp`, in `Sources/Snaply`) so tests can load it. |
 
@@ -101,9 +105,11 @@ Since macOS 15 the system tiles a window dragged to a screen edge or the menu ba
 
 ## Snap by shortcut
 
-⌃⌥1…9 sends the focused window to the zone with that number on the display holding most of the window; ⌃⌥→ / ⌃⌥← go to the next / previous zone, wrapping. A beep means there is no focused standard window, it is in full screen, or the layout has no zone with that number. ⌃⌥↓ / ⌃⌥↑ send it to the next / previous display.
+⌃⌥1…9 sends the focused window to the zone with that number on the display holding most of the window; ⌃⌥→ / ⌃⌥← go to the next / previous zone, wrapping. A beep means there is no focused standard window, it is in full screen, or the layout has no zone with that number. ⌃⌥↓ / ⌃⌥↑ send it to the next / previous display ([details](zones-and-displays.md#moving-a-window-between-displays)).
 
-Which keys do what is decided in `SnaplyCore` (`Shortcuts.swift`): the defaults follow from the modifier set, and entries in `shortcuts` replace or remove them. `HotkeyManager` only registers the resulting list. While Settings records a shortcut, all of them are unregistered so the keys reach the recorder.
+Two kinds of action change the config instead of a window: **Next Layout** and a shortcut for one layout switch the layout of the display holding the focused window, exactly as picking it from the menu does. The display's new zones are then shown for just under a second, unless a drag is showing zones already.
+
+Which keys do what is decided in `SnaplyCore` (`Shortcuts.swift`): the defaults follow from the modifier set, and entries in `shortcuts` replace or remove them, and no key press is ever given to two actions: a default gives way to a recorded shortcut on the same keys. `HotkeyManager` only registers the resulting list. The default display shortcuts are left out while a single display is connected, and the list is rebuilt when displays change. While Settings records a shortcut, all of them are unregistered so the keys reach the recorder.
 
 - At least one of ⌃ ⌥ ⌘ is required; ⇧ alone would capture typed digits.
 - Each combination is registered separately. Those another app already owns are listed in Settings; the rest work.
@@ -135,6 +141,10 @@ On launch Snaply exits if another copy runs, loads the config, registers shortcu
 macOS ties the permission to the app's code signature. After an update with a different signature the switch in System Settings still looks on but access is refused. **Reset Entry** in the permission window runs `tccutil reset Accessibility com.deverlabs.snaply` so the app can be added afresh. See [releasing](releasing.md#signing) for how to avoid this.
 
 A copy that is already running can also lose access while `AXIsProcessTrusted()` keeps answering yes, for example when the app was replaced underneath it. The answer alone is therefore not trusted: every Accessibility call reports its result, and a refusal for lack of access (`kAXErrorAPIDisabled`) marks access as stale. One harmless call (the focused application) is also made at launch, after wake, and every 30 s. When access is stale the permission window opens with **Restart Snaply** and **Reset Entry**; it closes by itself once a call succeeds again.
+
+## Diagnostics
+
+Off by default. With `diagnostics` on, Snaply appends one line per decision (drag started, zones shown, snapped where, a refused Accessibility call, shortcuts registered) to `~/Library/Logs/Snaply/snaply.log`: frames and zone numbers, never window titles, app names or text. The file is capped at 256 KB with one older copy kept. **Copy Diagnostics** in the menu puts a report on the clipboard: version, macOS version, displays, the layouts in use, access status and the last 200 log lines. Nothing is sent anywhere; pasting it into an issue is up to the user.
 
 ## When things go wrong
 

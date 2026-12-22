@@ -29,7 +29,7 @@ Before opening a PR, make sure `swift test` passes and `scripts/build-app.sh` su
 | Zone maths, hit testing, config loading, templates | `Sources/SnaplyCore` — pure logic, no AppKit |
 | Anything that talks to macOS (windows, events, shortcuts, UI) | `Sources/Snaply` |
 | Unit tests | `Tests/SnaplyCoreTests` |
-| End-to-end tests (real windows) | `Tests/SnaplyAppTests` |
+| End-to-end tests (real windows), and tests of the menu, Settings and editor (`AppLogicTests`) | `Tests/SnaplyAppTests` |
 | Build, packaging, cask | `scripts/`, `.github/workflows/` |
 
 The rule of thumb: **if it can be written without importing AppKit, it belongs in `SnaplyCore` and gets a unit test.** Code that talks to macOS is covered by the end-to-end tests in `Tests/SnaplyAppTests`, which drive a real window; they are slower and cover less, so keeping decisions in the core is what keeps Snaply reliable.
