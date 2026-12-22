@@ -148,17 +148,21 @@ public enum Geometry {
         return ((primary.map { [$0] } ?? []) + near).sorted { $0.id < $1.id }
     }
 
-    /// The small area in the middle of a zone that a window is dropped on when
-    /// drop targets are in use. Big enough to hit without aiming, small enough
-    /// that moving a window around rarely ends on one.
+    /// The area in the middle of a zone that a window is dropped on when drop
+    /// targets are in use. It scales with its zone and nothing else: half the
+    /// zone's width and 40 % of its height, so a target is as easy to hit in a
+    /// wide zone on a large display as in a narrow one on a laptop, and the
+    /// band around it, where a drop only moves the window, grows along with it.
+    public static let dropTargetShare = CGSize(width: 0.5, height: 0.4)
+
     public static func dropTarget(in zoneFrame: CGRect) -> CGRect {
-        func side(_ length: CGFloat, share: CGFloat, smallest: CGFloat, largest: CGFloat) -> CGFloat {
-            let wanted = min(max(length * share, smallest), largest)
+        func side(_ length: CGFloat, share: CGFloat, smallest: CGFloat) -> CGFloat {
+            let wanted = max(length * share, smallest)
             // In a tiny zone the target shrinks with it, but never covers it all.
             return max(min(wanted, length - 24), min(length, 24))
         }
-        let width = side(zoneFrame.width, share: 0.3, smallest: 96, largest: 220)
-        let height = side(zoneFrame.height, share: 0.2, smallest: 64, largest: 130)
+        let width = side(zoneFrame.width, share: dropTargetShare.width, smallest: 120)
+        let height = side(zoneFrame.height, share: dropTargetShare.height, smallest: 80)
         return CGRect(
             x: (zoneFrame.midX - width / 2).rounded(), y: (zoneFrame.midY - height / 2).rounded(),
             width: width.rounded(), height: height.rounded())

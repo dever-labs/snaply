@@ -36,7 +36,7 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `enabled` | bool | Master switch for drag snapping and shortcuts |
 | `dragModifier` | `shift` \| `control` \| `option` \| `command` | Trigger key while dragging |
 | `requireModifier` | bool | `true`: zones show while the key is held. `false`: zones show on every drag and the key hides them |
-| `dropTargets` | bool, default `false` | `true`: a drag without the key shows a small drop target in the middle of each zone, and only a drop on a target snaps. The key shows the full zones; `requireModifier` is not used |
+| `dropTargets` | bool, default `false` | `true`: a drag without the key shows a drop target in the middle of each zone, and only a drop on a target snaps. The key shows the full zones; `requireModifier` is not used |
 | `hotkeysEnabled` | bool | Shortcuts on / off |
 | `hotkeyModifiers` | array of modifiers | Combined with 1–9 and ←/→. Must include control, option or command |
 | `gap` | number, 0–64 | Points between zones and at the display edge |

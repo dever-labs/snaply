@@ -103,7 +103,7 @@ final class OverlayView: NSView {
             // With drop targets only the zone about to be used is shown in full.
             if display == .targets, !active {
                 let target = Geometry.dropTarget(in: zone.frame).offsetBy(dx: -origin.x, dy: -origin.y)
-                ZoneDrawing.draw(id: zone.id, in: target, accent: accent, emphasized: false, dimmedLabel: false, fill: 0.5)
+                ZoneDrawing.draw(id: zone.id, in: target, accent: accent, emphasized: false, dimmedLabel: false, fill: 0.3)
                 continue
             }
             ZoneDrawing.draw(id: zone.id, in: rect, accent: accent, emphasized: active, dimmedLabel: !active)

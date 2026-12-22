@@ -27,7 +27,7 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 - Release on the border between zones to **span** them
 - Let go of Shift before the mouse to cancel
 - Drag a snapped window away and it gets its previous size back
-- Rather not hold a key? Turn on **drop targets** in Settings: every window drag then shows a small target in the middle of each zone, and dropping the window on one snaps it there. Dropped anywhere else, the window just moves
+- Rather not hold a key? Turn on **drop targets** in Settings: every window drag then shows a target in the middle of each zone, and dropping the window on one snaps it there. Dropped anywhere else, the window just moves
 
 ### Snap from the keyboard
 - Every zone has a **number**

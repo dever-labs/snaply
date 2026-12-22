@@ -166,14 +166,18 @@ final class EdgeCaseTests: XCTestCase {
 
     // MARK: Drop targets
 
-    func testDropTargetSitsInTheMiddleAndIsMuchSmallerThanTheZone() {
+    func testDropTargetSitsInTheMiddleAndScalesWithTheZone() {
         let zone = CGRect(x: 100, y: 50, width: 1000, height: 1200)
         let target = Geometry.dropTarget(in: zone)
         XCTAssertEqual(target.midX, zone.midX, accuracy: 1)
         XCTAssertEqual(target.midY, zone.midY, accuracy: 1)
-        XCTAssertEqual(target.size, CGSize(width: 220, height: 130))  // capped
+        XCTAssertEqual(target.size, CGSize(width: 500, height: 480))
         let medium = Geometry.dropTarget(in: CGRect(x: 0, y: 0, width: 500, height: 500))
-        XCTAssertEqual(medium.size, CGSize(width: 150, height: 100))
+        XCTAssertEqual(medium.size, CGSize(width: 250, height: 200))
+        // No upper limit: a full-width zone on an ultrawide display gets a wide target.
+        XCTAssertEqual(Geometry.dropTarget(in: CGRect(x: 0, y: 0, width: 3440, height: 1400)).size, CGSize(width: 1720, height: 560))
+        // A narrow zone keeps a target worth aiming at.
+        XCTAssertEqual(Geometry.dropTarget(in: CGRect(x: 0, y: 0, width: 200, height: 150)).size, CGSize(width: 120, height: 80))
     }
 
     func testDropTargetNeverFillsASmallZone() {
@@ -194,9 +198,12 @@ final class EdgeCaseTests: XCTestCase {
         // Inside zone 1, but not on its target.
         XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 250, y: 100), in: zones))
         XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 40, y: 400), in: zones))
-        // Just inside and just outside the target's left edge (150 wide, so 175...325).
-        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 176, y: 400), in: zones)?.id, 1)
-        XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 174, y: 400), in: zones))
+        // Just inside and just outside the target's left edge (250 wide, so 125...375).
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 126, y: 400), in: zones)?.id, 1)
+        XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 124, y: 400), in: zones))
+        // And its top edge (320 high, so 240...560).
+        XCTAssertEqual(Geometry.zone(withDropTargetAt: CGPoint(x: 250, y: 241), in: zones)?.id, 1)
+        XCTAssertNil(Geometry.zone(withDropTargetAt: CGPoint(x: 250, y: 239), in: zones))
     }
 
     func testOverlappingDropTargetsGoToTheNearestMiddle() {

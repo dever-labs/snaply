@@ -68,7 +68,7 @@ struct SettingsView: View {
                 .disabled(model.config.dropTargets)
                 Toggle("Snap without the trigger key, using drop targets", isOn: model.binding(\.dropTargets))
                 if model.config.dropTargets {
-                    Text("Every window drag shows a small target in the middle of each zone. Drop the window on a target to snap it into that zone; drop it anywhere else to just move it. Holding the trigger key still shows the full zones.")
+                    Text("Every window drag shows a target in the middle of each zone. Drop the window on a target to snap it into that zone; drop it anywhere else to just move it. Holding the trigger key still shows the full zones.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
