@@ -49,6 +49,7 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `layouts[].allowOverlap` | bool, default `false` | Editor behaviour only: tiled with linked edges, or free to overlap |
 | `layouts[].zones[].id` | integer ≥ 1 | The zone number |
 | `layouts[].zones[].x` `y` `width` `height` | 0…1 | Fraction of the display's usable area, from the top-left |
+| `layouts[].zones[].fixedHeight` | number (points), optional | Locked height, the same for rows; see [zones and displays](zones-and-displays.md#locked-height) |
 | `layouts[].zones[].fixedWidth` | number (points), optional | Locked width; see [zones and displays](zones-and-displays.md#how-a-locked-width-is-applied) |
 | `displayLayouts` | object | Display UUID → layout id. Machine-specific; layouts transfer between Macs, assignments do not |
 

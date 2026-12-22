@@ -290,4 +290,70 @@ final class EdgeCaseTests: XCTestCase {
         // Old lines are gone for good: only two files ever exist.
         XCTAssertFalse(log.tail(1000).contains { $0.hasSuffix("line 0") })
     }
+
+    // MARK: Locked height
+
+    private var rows: [Zone] {
+        [
+            Zone(id: 1, x: 0, y: 0, width: 1, height: 0.25),
+            Zone(id: 2, x: 0, y: 0.25, width: 1, height: 0.5, fixedHeight: 600),
+            Zone(id: 3, x: 0, y: 0.75, width: 1, height: 0.25),
+        ]
+    }
+
+    func testLockedHeightIsKeptAndTheOtherRowsShareTheRest() {
+        let resolved = Geometry.resolvingFixedSizes(rows, area: CGSize(width: 2000, height: 1500))
+        XCTAssertEqual(resolved[1].height * 1500, 600, accuracy: 0.001)
+        XCTAssertEqual(resolved[0].height * 1500, 450, accuracy: 0.001)
+        XCTAssertEqual(resolved[2].height * 1500, 450, accuracy: 0.001)
+        XCTAssertEqual(resolved[1].y * 1500, 450, accuracy: 0.001)
+        XCTAssertEqual(resolved[2].y + resolved[2].height, 1, accuracy: 1e-9)
+        // Widths are untouched, and the lock itself is still on the zone.
+        XCTAssertEqual(resolved.map(\.width), [1, 1, 1])
+        XCTAssertEqual(resolved[1].fixedHeight, 600)
+        XCTAssertTrue(Geometry.fixedHeightsApply(rows, areaHeight: 1500))
+    }
+
+    func testLockedHeightFallsBackToProportionsOnAShortDisplay() {
+        // 600 of 700 pt is more than the limit: plain fractions apply.
+        XCTAssertEqual(Geometry.resolvingFixedSizes(rows, area: CGSize(width: 2000, height: 700)), rows)
+        XCTAssertFalse(Geometry.fixedHeightsApply(rows, areaHeight: 700))
+        XCTAssertFalse(Geometry.fixedHeightsApply(rows.map { Zone(id: $0.id, x: $0.x, y: $0.y, width: $0.width, height: $0.height) }, areaHeight: 1500))
+    }
+
+    func testLockedWidthAndHeightWorkTogetherAndApart() {
+        let zones = [
+            Zone(id: 1, x: 0, y: 0, width: 0.5, height: 0.5, fixedWidth: 800, fixedHeight: 400),
+            Zone(id: 2, x: 0.5, y: 0, width: 0.5, height: 0.5),
+            Zone(id: 3, x: 0, y: 0.5, width: 1, height: 0.5),
+        ]
+        let both = Geometry.resolvingFixedSizes(zones, area: CGSize(width: 2000, height: 1000))
+        XCTAssertEqual(both[0].width * 2000, 800, accuracy: 0.001)
+        XCTAssertEqual(both[0].height * 1000, 400, accuracy: 0.001)
+        XCTAssertEqual(both[1].x * 2000, 800, accuracy: 0.001)
+        XCTAssertEqual(both[2].y * 1000, 400, accuracy: 0.001)
+        // Wide but short: the width lock holds, the height falls back on its own.
+        let wideOnly = Geometry.resolvingFixedSizes(zones, area: CGSize(width: 2000, height: 450))
+        XCTAssertEqual(wideOnly[0].width * 2000, 800, accuracy: 0.001)
+        XCTAssertEqual(wideOnly[0].height, 0.5)
+    }
+
+    func testPlacementUsesTheLockedHeight() {
+        let frame = CGRect(x: 0, y: 0, width: 2000, height: 1500)
+        let screen = ScreenGeometry(id: "s", name: "s", frame: frame, visibleFrame: frame)
+        let placed = Geometry.place(Layout(name: "rows", zones: rows), on: screen, gap: 0)
+        XCTAssertEqual(placed[1].frame, CGRect(x: 0, y: 450, width: 2000, height: 600))
+    }
+
+    func testLockedHeightIsOptionalOnDiskAndSanitized() throws {
+        let plain = try JSONDecoder().decode(Zone.self, from: Data(#"{"id":1,"x":0,"y":0,"width":1,"height":1}"#.utf8))
+        XCTAssertNil(plain.fixedHeight)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("fixedHeight"))
+        XCTAssertNil(Zone(id: 1, x: 0, y: 0, width: 1, height: 0.5, fixedHeight: 3).sanitized()?.fixedHeight)
+        XCTAssertEqual(Zone(id: 1, x: 0, y: 0, width: 1, height: 0.5, fixedHeight: 700.4).sanitized()?.fixedHeight, 700)
+        XCTAssertEqual(Zone(id: 1, x: -0.2, y: 0, width: 1, height: 0.5, fixedHeight: 700).sanitized()?.fixedHeight, 700)
+        let zone = Zone(id: 4, x: 0.1, y: 0.2, width: 0.3, height: 0.4, fixedWidth: 500, fixedHeight: 600)
+        XCTAssertEqual(zone.transposed.transposed, zone)
+        XCTAssertEqual(zone.transposed.fixedWidth, 600)
+    }
 }

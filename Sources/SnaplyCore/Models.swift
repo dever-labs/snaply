@@ -15,14 +15,27 @@ public struct Zone: Codable, Equatable, Identifiable {
     /// display that is wide enough and its neighbours share what is left; on a
     /// display where it would not fit, the fractional `width` applies instead.
     public var fixedWidth: Double?
+    /// The same for height: the zone keeps this height in points on any
+    /// display that is tall enough, and the zones above and below share the rest.
+    public var fixedHeight: Double?
 
-    public init(id: Int, x: Double, y: Double, width: Double, height: Double, fixedWidth: Double? = nil) {
+    public init(
+        id: Int, x: Double, y: Double, width: Double, height: Double, fixedWidth: Double? = nil,
+        fixedHeight: Double? = nil
+    ) {
         self.id = id
         self.x = x
         self.y = y
         self.width = width
         self.height = height
         self.fixedWidth = fixedWidth
+        self.fixedHeight = fixedHeight
+    }
+
+    /// The zone mirrored across its diagonal: columns become rows. Lets the
+    /// column logic serve for rows as well.
+    public var transposed: Zone {
+        Zone(id: id, x: y, y: x, width: height, height: width, fixedWidth: fixedHeight, fixedHeight: fixedWidth)
     }
 
     public var rect: CGRect {
@@ -41,7 +54,10 @@ public struct Zone: Codable, Equatable, Identifiable {
     /// The zone clamped into the unit square, or nil if nothing sensible is left.
     public func sanitized() -> Zone? {
         guard [x, y, width, height].allSatisfy({ $0.isFinite }), id >= 1 else { return nil }
-        let fixed = fixedWidth.flatMap { $0.isFinite && $0 >= 50 && $0 <= 20000 ? $0.rounded() : nil }
+        func points(_ value: Double?) -> Double? {
+            value.flatMap { $0.isFinite && $0 >= 50 && $0 <= 20000 ? $0.rounded() : nil }
+        }
+        let fixed = points(fixedWidth), fixedTall = points(fixedHeight)
         // Leave a healthy zone untouched: re-deriving width from clamped edges
         // would nudge values like 1/3 by a rounding error on every load.
         let epsilon = 1e-9
@@ -50,6 +66,7 @@ public struct Zone: Codable, Equatable, Identifiable {
         {
             var copy = self
             copy.fixedWidth = fixed
+            copy.fixedHeight = fixedTall
             return copy
         }
         let x0 = min(max(x, 0), 1)
@@ -57,7 +74,8 @@ public struct Zone: Codable, Equatable, Identifiable {
         let x1 = min(max(x + width, 0), 1)
         let y1 = min(max(y + height, 0), 1)
         guard x1 - x0 >= Zone.minimumSize / 2, y1 - y0 >= Zone.minimumSize / 2 else { return nil }
-        return Zone(id: id, x: x0, y: y0, width: x1 - x0, height: y1 - y0, fixedWidth: fixed)
+        return Zone(
+            id: id, x: x0, y: y0, width: x1 - x0, height: y1 - y0, fixedWidth: fixed, fixedHeight: fixedTall)
     }
 }
 
