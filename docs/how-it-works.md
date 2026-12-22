@@ -101,7 +101,9 @@ Since macOS 15 the system tiles a window dragged to a screen edge or the menu ba
 
 ## Snap by shortcut
 
-⌃⌥1…9 sends the focused window to the zone with that number on the display holding most of the window; ⌃⌥→ / ⌃⌥← go to the next / previous zone, wrapping. A beep means there is no focused standard window, it is in full screen, or the layout has no zone with that number.
+⌃⌥1…9 sends the focused window to the zone with that number on the display holding most of the window; ⌃⌥→ / ⌃⌥← go to the next / previous zone, wrapping. A beep means there is no focused standard window, it is in full screen, or the layout has no zone with that number. ⌃⌥↓ / ⌃⌥↑ send it to the next / previous display.
+
+Which keys do what is decided in `SnaplyCore` (`Shortcuts.swift`): the defaults follow from the modifier set, and entries in `shortcuts` replace or remove them. `HotkeyManager` only registers the resulting list. While Settings records a shortcut, all of them are unregistered so the keys reach the recorder.
 
 - At least one of ⌃ ⌥ ⌘ is required; ⇧ alone would capture typed digits.
 - Each combination is registered separately. Those another app already owns are listed in Settings; the rest work.

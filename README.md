@@ -33,6 +33,8 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 - Every zone has a **number**
 - **⌃⌥1 … ⌃⌥9** sends the focused window to that zone
 - **⌃⌥→ / ⌃⌥←** moves it to the next / previous zone
+- **⌃⌥↓ / ⌃⌥↑** sends it to the next / previous display, into the zone with the same number
+- **Record your own shortcut** for anything: a zone above 9, switching to a layout, or other keys for the defaults
 
 ### Zones the way you want them
 - Full-screen editor on the display itself: **draw, move, resize, split, renumber, delete**
@@ -84,6 +86,8 @@ macOS requires Accessibility access for any app that moves another app's windows
 | ⇧ + drag a window | Show zones; release over one to snap |
 | ⌃⌥1 … ⌃⌥9 | Move the focused window to zone 1 … 9 |
 | ⌃⌥→ / ⌃⌥← | Next / previous zone |
+| ⌃⌥↓ / ⌃⌥↑ | Next / previous display |
+| Settings → **All shortcuts** → **Record** | Give any action its own keys, or none |
 | Menu bar icon → a layout name | Switch the layout of a display |
 | Menu bar icon → **Edit "…"…** or **New Layout…** | Open the zone editor |
 | Menu bar icon → **Settings…** | Trigger key, shortcut modifiers, gap, launch at login |

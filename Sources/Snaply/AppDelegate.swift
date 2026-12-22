@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let overlay = OverlayController()
     private lazy var drag = DragSnapController(engine: engine, overlay: overlay)
     private let hotkeys = HotkeyManager()
-    private var registeredHotkeys: [ModifierKey]?
+    private var registeredShortcuts: [String]?
     private let settingsModel = SettingsModel()
 
     private var statusItem: NSStatusItem!
@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var trusted = false
     private var access = AccessStatus.notGranted
     private var accessTicks = 0
+    private var flashGeneration = 0
     private var trustTimer: Timer?
     private var watcher: ConfigWatcher?
     /// True while config.json on disk could not be read. The next save keeps a copy of it first.
@@ -41,6 +42,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         hotkeys.onAction = { [weak self] in self?.perform($0) }
         settingsModel.onChange = { [weak self] in self?.apply($0, persist: true) }
+        settingsModel.onRecordingChange = { [weak self] recording in
+            guard let self else { return }
+            // While a shortcut is being recorded, ours must not fire or swallow the keys.
+            if recording {
+                self.hotkeys.unregisterAll()
+                self.registeredShortcuts = nil
+            } else {
+                self.registerShortcuts(for: self.config, force: true)
+            }
+        }
         settingsModel.onLaunchAtLoginChange = { [weak self] in self?.setLaunchAtLogin($0) }
         settingsModel.onDisableSystemTiling = { [weak self] in
             SystemTiling.disable()
@@ -169,17 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         drag.config = clean
         if !clean.enabled { drag.cancel() }
 
-        let wanted: [ModifierKey]? = clean.enabled && clean.hotkeysEnabled ? clean.hotkeyModifiers : nil
-        if wanted != registeredHotkeys {
-            registeredHotkeys = wanted
-            if let wanted {
-                settingsModel.hotkeyProblem = hotkeys.register(modifiers: wanted)
-                Log.write("shortcuts registered: \(ModifierKey.symbols(for: wanted)) \(settingsModel.hotkeyProblem ?? "all claimed")")
-            } else {
-                hotkeys.unregisterAll()
-                settingsModel.hotkeyProblem = nil
-            }
-        }
+        registerShortcuts(for: clean)
 
         if persist {
             do {
@@ -201,6 +202,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsModel.config = clean
         settingsModel.configProblem = configProblem
         if statusItem != nil { updateStatusIcon() }
+    }
+
+    private func registerShortcuts(for config: Config, force: Bool = false) {
+        let resolved = config.resolvedShortcuts()
+        let wanted: [String]? =
+            config.enabled && config.hotkeysEnabled
+            ? resolved.bindings.map { "\($0.action.key)=\($0.shortcut.pressIdentity)" } : nil
+        guard force || wanted != registeredShortcuts else { return }
+        registeredShortcuts = wanted
+        guard wanted != nil else {
+            hotkeys.unregisterAll()
+            settingsModel.hotkeyProblem = nil
+            return
+        }
+        var problems: [String] = []
+        if resolved.bindings.isEmpty { problems.append("Shortcuts are off: choose at least ⌃, ⌥ or ⌘.") }
+        if let failed = hotkeys.register(resolved.bindings) { problems.append(failed) }
+        if !resolved.conflicts.isEmpty {
+            problems.append(
+                "Same keys as another shortcut: " + resolved.conflicts.map { self.title(of: $0, in: config) }.joined(separator: ", "))
+        }
+        settingsModel.hotkeyProblem = problems.isEmpty ? nil : problems.joined(separator: " ")
+        Log.write("shortcuts registered: \(resolved.bindings.count), \(settingsModel.hotkeyProblem ?? "all claimed")")
+    }
+
+    private func title(of action: ShortcutAction, in config: Config) -> String {
+        ShortcutTitles.title(of: action, layouts: config.layouts)
     }
 
     /// Picks up edits made to config.json by hand.
@@ -230,9 +258,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func perform(_ action: SnapAction) {
         guard config.enabled else { return }
+        switch action {
+        case .nextLayout, .layout:
+            let done = switchLayout(action)
+            Log.write("shortcut \(action): \(done ? "done" : "nothing to do")")
+            return
+        default: break
+        }
         guard trusted else { return showPermissionWindow() }
         let done = engine.perform(action)
         Log.write("shortcut \(action): \(done ? "done" : "nothing to do")")
+    }
+
+    /// Changes the layout of the display the user is working on: the one with
+    /// the focused window, else the one under the pointer.
+    @discardableResult
+    private func switchLayout(_ action: ShortcutAction) -> Bool {
+        let screens = Screens.all()
+        let geometries = screens.map(\.geometry)
+        let focused = trusted ? AXWindow.focused()?.frame : nil
+        let geometry = focused.flatMap { Geometry.screen(for: $0, in: geometries) } ?? Geometry.screen(at: Screens.pointer, in: geometries)
+        guard let geometry, let screen = screens.first(where: { $0.geometry.id == geometry.id }) else { return false }
+        let current = config.layout(forDisplay: geometry.id, aspectRatio: geometry.aspectRatio)
+        let wanted: Layout?
+        switch action {
+        case .layout(let id): wanted = config.layout(withID: id)
+        default:
+            let index = config.layouts.firstIndex { $0.id == current.id } ?? -1
+            wanted = config.layouts.isEmpty ? nil : config.layouts[(index + 1) % config.layouts.count]
+        }
+        guard let wanted, wanted.id != current.id else {
+            NSSound.beep()
+            return false
+        }
+        setLayout(wanted.id, forDisplay: geometry.id)
+        // Show the new zones for a moment: nothing else on screen says the layout changed.
+        flashGeneration += 1
+        let generation = flashGeneration
+        overlay.show([(screen, engine.placedZones(on: geometry))], activeScreenID: nil, highlighted: [])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            guard let self, self.flashGeneration == generation else { return }
+            self.overlay.hide()
+        }
+        return true
     }
 
     private func copyDiagnostics() {
@@ -398,6 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if config.layouts.count > 1 {
+            menu.addItem(menuItem(for: .nextLayout))
             let item = NSMenuItem(title: "Delete Layout", action: nil, keyEquivalent: "")
             let submenu = NSMenu()
             for layout in config.layouts {
@@ -410,28 +479,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let snap = NSMenuItem(title: "Snap Focused Window", action: nil, keyEquivalent: "")
         let snapMenu = NSMenu()
-        let shortcuts = registeredHotkeys.flatMap { HotkeyManager.isUsable($0) ? $0 : nil }
-        let mask = shortcuts.map(modifierMask)
         let zoneCount = screens.map { engine.placedZones(on: $0.geometry).map(\.id).max() ?? 0 }.max() ?? 0
-        for id in 1...max(zoneCount, 1) {
-            let item = ActionItem("Zone \(id)") { [weak self] in self?.perform(.zone(id)) }
-            if let mask, id <= 9 {
-                item.keyEquivalent = "\(id)"
-                item.keyEquivalentModifierMask = mask
+        var actions: [ShortcutAction?] = (1...max(zoneCount, 1)).map { .zone($0) }
+        actions += [nil, .next, .previous]
+        if screens.count > 1 { actions += [nil, .nextDisplay, .previousDisplay] }
+        for action in actions {
+            guard let action else {
+                snapMenu.addItem(.separator())
+                continue
             }
-            snapMenu.addItem(item)
+            snapMenu.addItem(menuItem(for: action))
         }
-        snapMenu.addItem(.separator())
-        let next = ActionItem("Next Zone") { [weak self] in self?.perform(.next) }
-        let previous = ActionItem("Previous Zone") { [weak self] in self?.perform(.previous) }
-        if let mask {
-            next.keyEquivalent = String(UnicodeScalar(NSRightArrowFunctionKey)!)
-            next.keyEquivalentModifierMask = mask
-            previous.keyEquivalent = String(UnicodeScalar(NSLeftArrowFunctionKey)!)
-            previous.keyEquivalentModifierMask = mask
-        }
-        snapMenu.addItem(next)
-        snapMenu.addItem(previous)
         snap.submenu = snapMenu
         snap.isEnabled = trusted && config.enabled
         menu.addItem(snap)
@@ -470,6 +528,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.edit(Layout(name: "Custom Layout", zones: current.zones), on: screen)
             })
         return items
+    }
+
+    /// A menu item for an action, showing its shortcut when it has one.
+    private func menuItem(for action: ShortcutAction) -> NSMenuItem {
+        let item = ActionItem(title(of: action, in: config)) { [weak self] in self?.perform(action) }
+        if registeredShortcuts != nil, let shortcut = config.shortcut(for: action),
+            let key = ShortcutTitles.keyEquivalent(for: shortcut.keyCode)
+        {
+            item.keyEquivalent = key
+            item.keyEquivalentModifierMask = modifierMask(shortcut.modifiers)
+        }
+        return item
     }
 
     private func header(_ title: String) -> NSMenuItem {

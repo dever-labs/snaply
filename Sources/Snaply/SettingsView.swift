@@ -13,6 +13,73 @@ final class SettingsModel: ObservableObject {
     var onChange: ((Config) -> Void)?
     var onLaunchAtLoginChange: ((Bool) -> Void)?
     var onDisableSystemTiling: (() -> Void)?
+    /// Called when recording a shortcut starts and ends, so the registered
+    /// shortcuts can step aside meanwhile.
+    var onRecordingChange: ((Bool) -> Void)?
+
+    /// The action whose shortcut is being recorded.
+    @Published private(set) var recording: ShortcutAction?
+    private var recorder: Any?
+
+    /// Every action a shortcut can be given to, in the order Settings lists them.
+    var shortcutActions: [ShortcutAction] {
+        let highest = config.layouts.flatMap(\.zones).map(\.id).max() ?? 0
+        return (1...max(highest, 9)).map { ShortcutAction.zone($0) }
+            + [.next, .previous, .nextDisplay, .previousDisplay, .nextLayout]
+            + config.layouts.map { .layout($0.id) }
+    }
+
+    func startRecording(_ action: ShortcutAction) {
+        stopRecording()
+        recording = action
+        onRecordingChange?(true)
+        recorder = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let action = self.recording else { return event }
+            let keyCode = Int(event.keyCode)
+            if keyCode == KeyCodes.escape {
+                self.stopRecording()
+                return nil
+            }
+            self.record(Shortcut(keyCode: keyCode, modifiers: SettingsModel.modifiers(in: event.modifierFlags)), for: action)
+            return nil
+        }
+    }
+
+    /// Takes a pressed key as the new shortcut; refuses one that would swallow typing.
+    @discardableResult
+    func record(_ shortcut: Shortcut, for action: ShortcutAction) -> Bool {
+        guard shortcut.isUsable else {
+            NSSound.beep()
+            return false
+        }
+        stopRecording()
+        setShortcut(.some(shortcut), for: action)
+        return true
+    }
+
+    func stopRecording() {
+        guard recording != nil || recorder != nil else { return }
+        if let recorder { NSEvent.removeMonitor(recorder) }
+        recorder = nil
+        recording = nil
+        onRecordingChange?(false)
+    }
+
+    /// A shortcut, `.some(nil)` for none, or nil to go back to the default.
+    func setShortcut(_ shortcut: Shortcut??, for action: ShortcutAction) {
+        var copy = config
+        copy.setShortcut(shortcut, for: action)
+        onChange?(copy)
+    }
+
+    static func modifiers(in flags: NSEvent.ModifierFlags) -> [ModifierKey] {
+        var result: [ModifierKey] = []
+        if flags.contains(.control) { result.append(.control) }
+        if flags.contains(.option) { result.append(.option) }
+        if flags.contains(.shift) { result.append(.shift) }
+        if flags.contains(.command) { result.append(.command) }
+        return result
+    }
 
     func binding<Value>(_ keyPath: WritableKeyPath<Config, Value>) -> Binding<Value> {
         Binding(
@@ -39,9 +106,7 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
-    private var shortcutPrefix: String {
-        ModifierKey.symbols(for: model.config.hotkeyModifiers)
-    }
+    @State private var showAllShortcuts = false
 
     var body: some View {
         Form {
@@ -109,9 +174,23 @@ struct SettingsView: View {
                 if let problem = model.hotkeyProblem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                } else if model.config.hotkeysEnabled {
-                    LabeledContent("Snap to zone", value: "\(shortcutPrefix)1 … \(shortcutPrefix)9")
-                    LabeledContent("Next / previous zone", value: "\(shortcutPrefix)→  \(shortcutPrefix)←")
+                }
+                if model.config.hotkeysEnabled {
+                    DisclosureGroup("All shortcuts", isExpanded: $showAllShortcuts) {
+                        // Its own scroll area: the list grows with zones and layouts, the window must not.
+                        ScrollView {
+                            VStack(spacing: 6) {
+                                ForEach(model.shortcutActions, id: \.self) { action in
+                                    ShortcutRow(model: model, action: action)
+                                }
+                            }
+                            .padding(.trailing, 12)
+                        }
+                        .frame(height: 230)
+                        Text("Record a shortcut for anything in the list, such as a zone above 9 or a layout. The modifiers above only set the defaults.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -151,7 +230,43 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onDisappear { model.stopRecording() }
         .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One action with its shortcut, a button to record another and a menu to drop or reset it.
+struct ShortcutRow: View {
+    @ObservedObject var model: SettingsModel
+    let action: ShortcutAction
+
+    var body: some View {
+        let shortcut = model.config.shortcut(for: action)
+        let custom = model.config.customBinding(for: action) != nil
+        HStack {
+            Text(ShortcutTitles.title(of: action, layouts: model.config.layouts))
+            Spacer()
+            if model.recording == action {
+                Text("Press the keys, or Esc")
+                    .foregroundStyle(.secondary)
+                Button("Cancel") { model.stopRecording() }
+            } else {
+                Text(shortcut?.displayName ?? "None")
+                    .monospacedDigit()
+                    .foregroundStyle(custom ? .primary : .secondary)
+                Button("Record") { model.startRecording(action) }
+                Menu {
+                    Button("Use Default") { model.setShortcut(nil, for: action) }
+                        .disabled(!custom)
+                    Button("No Shortcut") { model.setShortcut(.some(nil), for: action) }
+                        .disabled(shortcut == nil)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+        }
     }
 }

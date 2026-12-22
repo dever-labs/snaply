@@ -1,11 +1,7 @@
 import AppKit
 import SnaplyCore
 
-enum SnapAction: Equatable {
-    case zone(Int)
-    case next
-    case previous
-}
+typealias SnapAction = ShortcutAction
 
 /// Puts windows into zones and remembers what size they had before.
 final class SnapEngine {
@@ -57,6 +53,10 @@ final class SnapEngine {
         case .zone(let id): target = placed.first { $0.id == id }
         case .next: target = Geometry.neighbour(of: frame, in: placed, step: 1)
         case .previous: target = Geometry.neighbour(of: frame, in: placed, step: -1)
+        case .nextDisplay, .previousDisplay:
+            return move(window, at: frame, from: screen, zones: placed, in: screens, step: action == .nextDisplay ? 1 : -1)
+        case .nextLayout, .layout:
+            return false  // changes the config: handled by the app delegate
         }
         guard let target else {
             NSSound.beep()
@@ -64,6 +64,29 @@ final class SnapEngine {
         }
         let id = WindowServer.windowID(pid: window.pid, frame: frame)
         snap(window, from: frame, to: target.frame, on: screen, windowID: id, recheck: false)
+        return true
+    }
+
+    /// Sends a window to the next or previous display.
+    private func move(
+        _ window: AXWindow, at frame: CGRect, from screen: ScreenGeometry, zones: [PlacedZone],
+        in screens: [ScreenGeometry], step: Int
+    ) -> Bool {
+        guard let destination = Geometry.screen(after: screen, in: screens, step: step) else {
+            NSSound.beep()
+            return false
+        }
+        let target = Geometry.frame(
+            moving: frame, from: screen, zones: zones, to: destination, zones: placedZones(on: destination))
+        let id = WindowServer.windowID(pid: window.pid, frame: frame)
+        if target.zone != nil {
+            snap(window, from: frame, to: target.frame, on: destination, windowID: id, recheck: false)
+        } else {
+            // Not in a zone: it only changes display, so there is no size to remember.
+            recheckGeneration += 1
+            window.setFrame(target.frame, within: destination.visibleFrame)
+            Log.write("moved to another display, \(Log.describe(target.frame))")
+        }
         return true
     }
 
