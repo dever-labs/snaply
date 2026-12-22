@@ -506,6 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var actions: [ShortcutAction?] = (1...max(zoneCount, 1)).map { .zone($0) }
         actions += [nil, .next, .previous]
         if screens.count > 1 { actions += [nil, .nextDisplay, .previousDisplay] }
+        actions += [nil, .nextDesktop, .previousDesktop]
         for action in actions {
             guard let action else {
                 snapMenu.addItem(.separator())

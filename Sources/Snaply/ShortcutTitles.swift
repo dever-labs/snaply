@@ -10,6 +10,8 @@ enum ShortcutTitles {
         case .previous: return "Previous Zone"
         case .nextDisplay: return "Next Display"
         case .previousDisplay: return "Previous Display"
+        case .nextDesktop: return "Next Desktop (experimental)"
+        case .previousDesktop: return "Previous Desktop (experimental)"
         case .nextLayout: return "Next Layout"
         case .layout(let id): return "Layout “\(layouts.first { $0.id == id }?.name ?? id)”"
         }

@@ -10,6 +10,9 @@ public enum ShortcutAction: Hashable, CustomStringConvertible {
     /// with the same number when it sits in one.
     case nextDisplay
     case previousDisplay
+    /// Send the focused window to the next / previous desktop (Space) of its display.
+    case nextDesktop
+    case previousDesktop
     /// Switch the display under the focused window to its next layout.
     case nextLayout
     /// Switch that display to one particular layout.
@@ -23,6 +26,8 @@ public enum ShortcutAction: Hashable, CustomStringConvertible {
         case .previous: return "previous"
         case .nextDisplay: return "nextDisplay"
         case .previousDisplay: return "previousDisplay"
+        case .nextDesktop: return "nextDesktop"
+        case .previousDesktop: return "previousDesktop"
         case .nextLayout: return "nextLayout"
         case .layout(let id): return "layout:\(id)"
         }
@@ -34,6 +39,8 @@ public enum ShortcutAction: Hashable, CustomStringConvertible {
         case "previous": self = .previous
         case "nextDisplay": self = .nextDisplay
         case "previousDisplay": self = .previousDisplay
+        case "nextDesktop": self = .nextDesktop
+        case "previousDesktop": self = .previousDesktop
         case "nextLayout": self = .nextLayout
         default:
             if key.hasPrefix("zone:"), let id = Int(key.dropFirst(5)), id >= 1 {

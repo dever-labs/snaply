@@ -26,7 +26,7 @@ final class SettingsModel: ObservableObject {
         // 1…9 plus every zone number in use; not a range, a zone may be numbered 500.
         let zones = Set(1...9).union(config.layouts.flatMap(\.zones).map(\.id)).sorted()
         return zones.map { ShortcutAction.zone($0) }
-            + [.next, .previous, .nextDisplay, .previousDisplay, .nextLayout]
+            + [.next, .previous, .nextDisplay, .previousDisplay, .nextDesktop, .previousDesktop, .nextLayout]
             + config.layouts.map { .layout($0.id) }
     }
 

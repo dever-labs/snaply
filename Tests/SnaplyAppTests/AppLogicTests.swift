@@ -20,8 +20,10 @@ final class AppLogicTests: XCTestCase {
         model.config = config
         let actions = model.shortcutActions
         XCTAssertEqual(actions.prefix(12), ((1...11).map { ShortcutAction.zone($0) } + [.zone(500)])[...])
-        XCTAssertEqual(actions.count, 12 + 7, "A zone numbered 500 must not add 500 rows.")
-        XCTAssertEqual(actions.suffix(7), [.next, .previous, .nextDisplay, .previousDisplay, .nextLayout, .layout("a"), .layout("b")])
+        XCTAssertEqual(actions.count, 12 + 9, "A zone numbered 500 must not add 500 rows.")
+        XCTAssertEqual(
+            actions.suffix(9),
+            [.next, .previous, .nextDisplay, .previousDisplay, .nextDesktop, .previousDesktop, .nextLayout, .layout("a"), .layout("b")])
         XCTAssertEqual(ShortcutTitles.title(of: .layout("b"), layouts: config.layouts), "Layout “B”")
     }
 
@@ -342,5 +344,34 @@ final class AppLogicTests: XCTestCase {
                 rootView: PermissionView(stale: stale, openSettings: {}, resetPermission: {}, restart: {}, quit: {}))
             XCTAssertGreaterThan(permission.fittingSize.height, 150)
         }
+    }
+
+    // MARK: Moving a window to another desktop
+
+    private func hotKey(enabled: Bool, key: Int, modifiers: Int) -> [String: Any] {
+        ["enabled": enabled, "value": ["parameters": [65535, key, modifiers], "type": "standard"]]
+    }
+
+    func testTheSystemShortcutForMovingASpaceIsReadFromTheUsersSettings() {
+        let control = Int(NSEvent.ModifierFlags.control.rawValue)
+        // Never changed by the user: absent, and on with ⌃ and the arrows.
+        XCTAssertEqual(DesktopMover.systemShortcut(id: DesktopMover.moveRightID, in: nil), .init(keyCode: 124, flags: .maskControl))
+        XCTAssertEqual(DesktopMover.systemShortcut(id: DesktopMover.moveLeftID, in: [:]), .init(keyCode: 123, flags: .maskControl))
+        let table: [String: Any] = [
+            "79": hotKey(enabled: true, key: 123, modifiers: control),
+            "81": hotKey(enabled: false, key: 124, modifiers: control),
+        ]
+        XCTAssertEqual(DesktopMover.systemShortcut(id: 79, in: table), .init(keyCode: 123, flags: .maskControl))
+        XCTAssertNil(DesktopMover.systemShortcut(id: 81, in: table), "Switched off by the user: the move cannot work.")
+        // Rebound to ⌥⌘L.
+        let rebound = Int(NSEvent.ModifierFlags([.option, .command]).rawValue)
+        XCTAssertEqual(
+            DesktopMover.systemShortcut(id: 81, in: ["81": hotKey(enabled: true, key: 37, modifiers: rebound)]),
+            .init(keyCode: 37, flags: [.maskAlternate, .maskCommand]))
+    }
+
+    func testAWindowIsHeldAtItsTopEdge() {
+        let grip = DesktopMover.grip(for: CGRect(x: 100, y: 200, width: 800, height: 600))
+        XCTAssertEqual(grip, CGPoint(x: 500, y: 205))
     }
 }

@@ -105,6 +105,14 @@ Since macOS 15 the system tiles a window dragged to a screen edge or the menu ba
 
 Which keys do what is decided in `SnaplyCore` (`Shortcuts.swift`): the defaults follow from the modifier set, and entries in `shortcuts` replace or remove them. `HotkeyManager` only registers the resulting list. While Settings records a shortcut, all of them are unregistered so the keys reach the recorder.
 
+### Moving a window to another desktop
+
+Experimental. macOS has no interface for moving another app's window to a different desktop (Space): the private window-server calls for it have been refused for other apps' windows since macOS 14.5, and the remaining routes need System Integrity Protection disabled. What does work is what a person does by hand: hold the window by its title bar and press ⌃← or ⌃→, and the window comes along.
+
+`DesktopMover` performs exactly that with synthetic input: pointer to the window's top edge, mouse down, a few points of drag so the window counts as held, the system's "move left / right a space" shortcut (read from the user's settings, so a rebound or disabled shortcut is respected), mouse up, pointer back where it was, window back at its old position. It takes about a second.
+
+Known limits: it takes the pointer while it runs; it goes one desktop at a time; it needs that system shortcut switched on; it does nothing for a window without a draggable top edge or in full screen; and it cannot tell whether the window really arrived. The drag detector ignores the gesture.
+
 - At least one of ⌃ ⌥ ⌘ is required; ⇧ alone would capture typed digits.
 - Each combination is registered separately. Those another app already owns are listed in Settings; the rest work.
 - Keys are physical positions, so "1" is the same key on every keyboard layout.

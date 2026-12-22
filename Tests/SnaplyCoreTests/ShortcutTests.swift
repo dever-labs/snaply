@@ -10,7 +10,7 @@ final class ShortcutTests: XCTestCase {
 
     func testActionsSurviveTheirConfigSpelling() {
         let actions: [ShortcutAction] = [
-            .zone(1), .zone(12), .next, .previous, .nextDisplay, .previousDisplay, .nextLayout, .layout("my-layout"),
+            .zone(1), .zone(12), .next, .previous, .nextDisplay, .previousDisplay, .nextDesktop, .previousDesktop, .nextLayout, .layout("my-layout"),
             .layout("a:b"),
         ]
         for action in actions {
@@ -33,6 +33,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(config.shortcut(for: .previousDisplay)?.keyCode, KeyCodes.upArrow)
         XCTAssertNil(config.shortcut(for: .zone(10)), "Zones above 9 have no default.")
         XCTAssertNil(config.shortcut(for: .nextLayout))
+        XCTAssertNil(config.shortcut(for: .nextDesktop), "The experimental desktop move has no default keys.")
         XCTAssertEqual(config.shortcut(for: .zone(3))?.displayName, "⌃⌥3")
     }
 

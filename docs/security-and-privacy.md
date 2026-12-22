@@ -10,9 +10,10 @@ Snaply asks for Accessibility access, one of the most powerful permissions on ma
 | **Set** a window's position and size | Yes |
 | Toggle an app's `AXEnhancedUserInterface` flag during a move | Yes, restored immediately |
 | Read window titles, text or any other content | **No** |
-| Press buttons, type, or otherwise drive other apps | **No** |
+| Press buttons, type, or otherwise drive other apps | **No**, with one exception that only runs when you invoke it: see *Produce input* |
+| Produce input | **Only for the experimental Next / Previous Desktop action.** macOS has no way to ask for a window to change desktop, so Snaply performs the gesture a person would: a mouse press on the window's top edge, the system's own "move left / right a space" shortcut, and a release. That is one mouse press and one key press per use, in `Sources/Snaply/DesktopMover.swift`. The action has no shortcut until you record one; without using it Snaply never produces input |
 | See key presses | **No.** The event monitor is registered for mouse down / dragged / up and modifier changes only. Shortcuts are delivered by the system, and only the registered combinations |
-| Change or block input | **Not possible:** global monitors receive copies |
+| Change or block your own input | **Not possible:** global monitors receive copies |
 | See screen content | **No.** No Screen Recording permission; window titles are never requested |
 
 All Accessibility calls are in one file, `Sources/Snaply/Platform.swift`. The attributes touched are `AXFocusedApplication` (only to check that access works), `AXFocusedWindow`, `AXMainWindow`, `AXWindows`, `AXRole`, `AXPosition`, `AXSize`, `AXFullScreen` and `AXEnhancedUserInterface`.

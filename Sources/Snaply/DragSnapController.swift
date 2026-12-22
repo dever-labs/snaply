@@ -71,6 +71,11 @@ final class DragSnapController {
     }
 
     private func handle(_ event: NSEvent) {
+        // Snaply's own gesture for moving a window to another desktop is not a drag to snap.
+        guard !DesktopMover.isRunning else {
+            if gesture != nil { cancel() }
+            return
+        }
         guard config.enabled else {
             if gesture != nil { cancel() }
             return

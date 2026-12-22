@@ -34,6 +34,7 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 - **⌃⌥1 … ⌃⌥9** sends the focused window to that zone
 - **⌃⌥→ / ⌃⌥←** moves it to the next / previous zone
 - **⌃⌥↓ / ⌃⌥↑** sends it to the next / previous display, into the zone with the same number
+- **Next / Previous Desktop** (experimental) takes the focused window to the neighbouring desktop. It has no keys until you record some
 - **Record your own shortcut** for anything: a zone above 9, switching to a layout, or other keys for the defaults
 
 ### Zones the way you want them
@@ -179,7 +180,7 @@ Accessibility access is powerful, so this is spelled out:
 
 - Snaply reads **position, size, role and full-screen state** of windows, and sets position and size. Nothing else: no window titles, no text, no screen content.
 - It **does not see what you type.** Shortcuts are registered with the system, which delivers only those combinations. While dragging it observes mouse buttons and modifier keys only.
-- It **cannot delay, block or change** your input.
+- It **cannot delay, block or change** your input. It produces input in one case only, when you use the experimental *Next / Previous Desktop* action: one mouse press on the window and the macOS shortcut for moving a space.
 - It makes **no network connections.** It writes its config file, one preference flag of its own and, only if you switch it on, a diagnostic log on your Mac, and nothing else — with one exception you choose yourself: if you accept its offer to turn off macOS' drag tiling, it switches off those three macOS settings.
 
 The full account, including the list of system interfaces used, is in [security and privacy](docs/security-and-privacy.md).

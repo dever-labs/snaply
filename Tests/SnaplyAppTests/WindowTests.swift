@@ -145,6 +145,42 @@ final class WindowTests: XCTestCase {
         assertFrame(target.frame, equals: home.offsetBy(dx: 150, dy: 90), tolerance: 3, "plain drag:")
     }
 
+    // MARK: Moving to another desktop
+
+    /// With one desktop there is nowhere to go, which is what a CI runner has.
+    /// What can be checked there is that the gesture cleans up after itself.
+    func testDesktopMoveGivesThePointerBackAndLeavesTheWindowInPlace() throws {
+        try XCTSkipIf(DesktopMover.systemShortcut(next: true) == nil, "The macOS shortcut for moving a space is switched off.")
+        let overlay = OverlayController()
+        let drag = DragSnapController(engine: engine, overlay: overlay)
+        var config = engine.config
+        config.dropTargets = true  // every window drag would show targets
+        drag.config = config
+        drag.start()
+        defer { drag.stop() }
+
+        target.window.setFrame(home, within: screen.visibleFrame)
+        target.activate()
+        let parked = CGPoint(x: screen.visibleFrame.maxX - 40, y: screen.visibleFrame.maxY - 40)
+        Input.mouse(.mouseMoved, at: parked)
+        E2E.pump(0.2)
+
+        var finished = false
+        var targetsShown = false
+        XCTAssertTrue(DesktopMover.move(target.window, frame: target.frame, next: true) { finished = true })
+        XCTAssertTrue(DesktopMover.isRunning)
+        XCTAssertFalse(DesktopMover.move(target.window, frame: target.frame, next: true), "A second move started while one was running.")
+        XCTAssertTrue(E2E.wait(4) { targetsShown = targetsShown || overlay.isVisible; return finished }, "The move never finished.")
+        E2E.pump(0.3)
+
+        XCTAssertFalse(DesktopMover.isRunning)
+        XCTAssertFalse(targetsShown, "Snaply's own gesture was taken for a window drag.")
+        XCTAssertEqual(NSEvent.pressedMouseButtons, 0, "The mouse button was left down.")
+        XCTAssertEqual(Screens.pointer.x, parked.x, accuracy: 2, "The pointer was not given back.")
+        XCTAssertEqual(Screens.pointer.y, parked.y, accuracy: 2)
+        assertFrame(target.frame, equals: home, tolerance: 2, "after the move:")
+    }
+
     // MARK: Drop targets
 
     private func dropTargetController() -> (DragSnapController, OverlayController) {

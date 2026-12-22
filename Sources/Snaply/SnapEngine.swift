@@ -55,6 +55,12 @@ final class SnapEngine {
         case .previous: target = Geometry.neighbour(of: frame, in: placed, step: -1)
         case .nextDisplay, .previousDisplay:
             return move(window, at: frame, from: screen, zones: placed, in: screens, step: action == .nextDisplay ? 1 : -1)
+        case .nextDesktop, .previousDesktop:
+            guard DesktopMover.move(window, frame: frame, next: action == .nextDesktop) else {
+                NSSound.beep()
+                return false
+            }
+            return true
         case .nextLayout, .layout:
             return false  // changes the config: handled by the app delegate
         }

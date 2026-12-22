@@ -86,6 +86,7 @@ Settings → **All shortcuts** → **Record** writes these; by hand they look li
 | `zone:N` | Focused window to zone N |
 | `next`, `previous` | Next / previous zone |
 | `nextDisplay`, `previousDisplay` | Focused window to the next / previous display (left to right, then top to bottom). A window sitting in a zone goes to the zone with the same number; any other keeps its relative place and size |
+| `nextDesktop`, `previousDesktop` | Experimental: focused window to the neighbouring desktop (Space). No default keys. See [how it works](how-it-works.md#moving-a-window-to-another-desktop) |
 | `nextLayout` | Next layout on the display with the focused window |
 | `layout:ID` | That layout on the display with the focused window |
 
