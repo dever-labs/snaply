@@ -85,6 +85,23 @@ final class PlatformContractTests: XCTestCase {
         XCTAssertEqual(received.first, .next)
     }
 
+    func testCustomShortcutRegistersAndIsPressed() {
+        var config = Config(hotkeyModifiers: [])  // no defaults: only the custom one
+        let keys = Shortcut(keyCode: kVK_ANSI_L, modifiers: [.control, .option, .command, .shift])
+        config.setShortcut(.some(keys), for: .zone(12))
+        let manager = HotkeyManager()
+        var received: [SnapAction] = []
+        manager.onAction = { received.append($0) }
+        XCTAssertNil(manager.register(config.resolvedShortcuts().bindings))
+        defer { manager.unregisterAll() }
+
+        let flags: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand, .maskShift]
+        Input.key(CGKeyCode(kVK_ANSI_L), down: true, flags: flags)
+        Input.key(CGKeyCode(kVK_ANSI_L), down: false, flags: flags)
+        XCTAssertTrue(E2E.wait(3) { !received.isEmpty }, "The custom shortcut was registered but pressing it did nothing.")
+        XCTAssertEqual(received.first, .zone(12))
+    }
+
     func testShortcutsRefuseModifiersThatWouldCaptureTyping() {
         let manager = HotkeyManager()
         XCTAssertNotNil(manager.register(modifiers: [.shift]))

@@ -25,7 +25,7 @@ enum DiagnosticReport {
             "Accessibility: \(access)",
             "macOS drag tiling on: \(SystemTiling.enabledTriggers.isEmpty ? "no" : SystemTiling.enabledTriggers.joined(separator: ", "))",
             "Enabled: \(config.enabled), trigger key: \(config.dragModifier.rawValue), require key: \(config.requireModifier), drop targets: \(config.dropTargets)",
-            "Shortcuts: \(config.hotkeysEnabled ? ModifierKey.symbols(for: config.hotkeyModifiers) : "off")\(hotkeyProblem.map { " (\($0))" } ?? "")",
+            "Shortcuts: \(config.hotkeysEnabled ? "\(ModifierKey.symbols(for: config.hotkeyModifiers)), \(config.shortcuts.count) custom" : "off")\(hotkeyProblem.map { " (\($0))" } ?? "")",
             "Gap: \(Int(config.gap)), restore size: \(config.restoreSizeOnUnsnap), all displays: \(config.showOverlayOnAllDisplays)",
         ]
         if let configProblem { lines.append("Config problem: \(configProblem)") }

@@ -131,7 +131,7 @@ public enum ModifierKey: String, Codable, CaseIterable, Identifiable {
     }
 
     /// Canonical macOS ordering, e.g. ⌃⌥⇧⌘.
-    static let displayOrder: [ModifierKey] = [.control, .option, .shift, .command]
+    public static let displayOrder: [ModifierKey] = [.control, .option, .shift, .command]
 
     public static func symbols(for keys: [ModifierKey]) -> String {
         displayOrder.filter(keys.contains).map(\.symbol).joined()
@@ -163,6 +163,9 @@ public struct Config: Codable, Equatable {
     /// Modifiers for "snap focused window to zone N" (plus the digit) and next/previous zone (plus arrows).
     public var hotkeyModifiers: [ModifierKey]
     public var hotkeysEnabled: Bool
+    /// Shortcuts the user set themselves: for actions that have none by default
+    /// (zones above 9, switching layouts), or in place of a default.
+    public var shortcuts: [ShortcutBinding]
     /// Space between zones and around the display edge, in points.
     public var gap: Double
     /// Give a window its pre-snap size back when it is dragged out of a zone.
@@ -184,6 +187,7 @@ public struct Config: Codable, Equatable {
         dropTargets: Bool = false,
         hotkeyModifiers: [ModifierKey] = [.control, .option],
         hotkeysEnabled: Bool = true,
+        shortcuts: [ShortcutBinding] = [],
         gap: Double = 8,
         restoreSizeOnUnsnap: Bool = true,
         showOverlayOnAllDisplays: Bool = true,
@@ -198,6 +202,7 @@ public struct Config: Codable, Equatable {
         self.dropTargets = dropTargets
         self.hotkeyModifiers = hotkeyModifiers
         self.hotkeysEnabled = hotkeysEnabled
+        self.shortcuts = shortcuts
         self.gap = gap
         self.restoreSizeOnUnsnap = restoreSizeOnUnsnap
         self.showOverlayOnAllDisplays = showOverlayOnAllDisplays
@@ -217,6 +222,7 @@ public struct Config: Codable, Equatable {
         dropTargets = try c.decodeIfPresent(Bool.self, forKey: .dropTargets) ?? d.dropTargets
         hotkeyModifiers = try c.decodeIfPresent([ModifierKey].self, forKey: .hotkeyModifiers) ?? d.hotkeyModifiers
         hotkeysEnabled = try c.decodeIfPresent(Bool.self, forKey: .hotkeysEnabled) ?? d.hotkeysEnabled
+        shortcuts = try c.decodeIfPresent([ShortcutBinding].self, forKey: .shortcuts) ?? d.shortcuts
         gap = try c.decodeIfPresent(Double.self, forKey: .gap) ?? d.gap
         restoreSizeOnUnsnap = try c.decodeIfPresent(Bool.self, forKey: .restoreSizeOnUnsnap) ?? d.restoreSizeOnUnsnap
         showOverlayOnAllDisplays =
@@ -238,6 +244,18 @@ public struct Config: Codable, Equatable {
         copy.layouts = layouts.map { $0.sanitized() }.filter { layoutIDs.insert($0.id).inserted }
         if copy.layouts.isEmpty { copy.layouts = Templates.defaultLayouts() }
         let valid = Set(copy.layouts.map(\.id))
+        // One entry per action; drop unknown actions, layouts that are gone and
+        // keys that would swallow typing.
+        var actions = Set<ShortcutAction>()
+        copy.shortcuts = shortcuts.compactMap { entry in
+            guard let action = ShortcutAction(key: entry.action), actions.insert(action).inserted else { return nil }
+            if case .layout(let id) = action, !valid.contains(id) { return nil }
+            var seen = Set<String>()
+            let modifiers = entry.modifiers.filter { seen.insert($0.rawValue).inserted }
+            guard let keyCode = entry.keyCode else { return ShortcutBinding(action: action, shortcut: nil) }
+            let shortcut = Shortcut(keyCode: keyCode, modifiers: modifiers)
+            return (0...255).contains(keyCode) && shortcut.isUsable ? ShortcutBinding(action: action, shortcut: shortcut) : nil
+        }
         copy.displayLayouts = displayLayouts.filter { valid.contains($0.value) }
         return copy
     }

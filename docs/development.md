@@ -132,11 +132,8 @@ On a build with Accessibility granted.
 |---|---|
 | End-to-end tests do not cover the menu, Settings, the editor or several displays | Extend `Tests/SnaplyAppTests`; a second virtual display for the multi-display cases |
 | No automatic check on the newest macOS until GitHub offers a runner | `scripts/e2e.sh` by hand, or a self-hosted runner |
-| Shortcuts are one modifier set plus fixed keys; zones above 9 have none | A shortcut recorder and per-action bindings |
 | No profiles per monitor combination | See [zones and displays](zones-and-displays.md#not-built-profiles-per-monitor-combination) |
 | No locked height | Mirror the column logic for rows |
-| No "move to the other display" action | A next-display action keeping the zone number |
 | The editor has no undo and no numeric entry | `UndoManager`; inspector fields |
-| No shortcut for switching layouts | Hot keys per layout |
 | English only | String catalog |
 | Legacy shortcut API (Carbon) | Still what current tools rely on; isolated in `HotkeyManager` |
