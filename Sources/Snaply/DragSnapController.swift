@@ -41,6 +41,9 @@ final class DragSnapController {
 
     var isRunning: Bool { !monitors.isEmpty }
 
+    /// A window is being dragged with the zones on screen.
+    var isShowingZones: Bool { gesture?.moving != nil && overlay.isVisible }
+
     func start() {
         guard monitors.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .flagsChanged]
