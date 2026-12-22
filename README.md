@@ -33,8 +33,8 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 - Every zone has a **number**
 - **⌃⌥1 … ⌃⌥9** sends the focused window to that zone
 - **⌃⌥→ / ⌃⌥←** moves it to the next / previous zone
-- **⌃⌥↓ / ⌃⌥↑** sends it to the next / previous display, into the zone with the same number
-- **Record your own shortcut** for anything: a zone above 9, switching to a layout, or other keys for the defaults
+- **⌃⌥↓ / ⌃⌥↑** sends it to the next / previous display, into the zone with the same number (with two or more displays connected)
+- **Record your own shortcut** for anything: a zone above 9, switching to a layout, the next layout, or other keys for the defaults. Keys can only belong to one action: recording keys already in use moves them
 
 ### Zones the way you want them
 - Full-screen editor on the display itself: **draw, move, resize, split, renumber, delete**
@@ -88,11 +88,13 @@ macOS requires Accessibility access for any app that moves another app's windows
 | ⇧ + drag a window | Show zones; release over one to snap |
 | ⌃⌥1 … ⌃⌥9 | Move the focused window to zone 1 … 9 |
 | ⌃⌥→ / ⌃⌥← | Next / previous zone |
-| ⌃⌥↓ / ⌃⌥↑ | Next / previous display |
+| ⌃⌥↓ / ⌃⌥↑ | Next / previous display, when more than one is connected |
 | Settings → **All shortcuts** → **Record** | Give any action its own keys, or none |
-| Menu bar icon → a layout name | Switch the layout of a display |
+| Menu bar icon → **Snap Focused Window** | The same actions from the menu, with their current keys |
+| Menu bar icon → a layout name, or **Next Layout** | Switch the layout of a display; its zones flash briefly |
 | Menu bar icon → **Edit "…"…** or **New Layout…** | Open the zone editor |
-| Menu bar icon → **Settings…** | Trigger key, shortcut modifiers, gap, launch at login |
+| Menu bar icon → **Settings…** | Trigger key, drop targets, shortcuts, gap, layouts per display combination, diagnostic log, launch at login |
+| Menu bar icon → **Copy Diagnostics** | Put a report for an issue on the clipboard |
 
 The trigger key and the shortcut modifiers can be changed in Settings.
 
@@ -108,7 +110,9 @@ Open the editor from the menu bar icon. It covers the display, so you edit zones
 | Drag an edge or corner | Resizes it — and every zone sharing that edge |
 | **Split ◫** / **Split ⊟** | Cuts the selected zone into left/right or top/bottom halves |
 | **1 – 9** | Renumbers the selected zone (swaps if the number is taken) |
-| **Lock Width** | Pins the selected zone's width in points |
+| **Lock Width** / **Lock Height** | Pins the selected zone's width / height in points |
+| **X Y W H** fields | Type the selected zone's position and size in points; Tab or Return applies |
+| **⌘Z** / **⇧⌘Z** | Undo / redo, back to how the layout was when the editor opened |
 | **⌫** | Deletes the selected zone |
 | **Start from Template** | Replaces the zones with a ready-made layout |
 | **⏎** or **⌘S** / **esc** | Save / cancel |
@@ -163,7 +167,7 @@ macOS still lists Snaply as allowed but refuses its requests, which happens when
 That is macOS' own tiling reacting to the same drag — at a screen edge, at the menu bar, or whenever ⌥ is held. Snaply asks once whether to switch it off; if you kept it, open Snaply's Settings and choose **Turn Off** under *macOS Window Tiling*, or switch off the three drag options under *Tiled windows* in System Settings → Desktop & Dock.
 
 **A shortcut does nothing.**
-Another app may own that key combination — Settings lists the ones Snaply could not register. A beep means there is no zone with that number on the window's display, or the window is in full screen.
+Another app may own that key combination — Settings lists the ones Snaply could not register. If you recorded those keys for another action, they moved to it: Settings → **All shortcuts** shows what each action has now. ⌃⌥↓ / ⌃⌥↑ are only active with two or more displays. A beep means there is no zone with that number on the window's display, or the window is in full screen.
 
 **Something else does not snap and you want to know why.**
 Turn on **Keep a diagnostic log** in Settings, repeat what failed, then choose **Copy Diagnostics** from the menu bar icon and paste it into an issue. It holds Snaply's version, your displays and zones, and what Snaply decided — no window titles, app names or text.

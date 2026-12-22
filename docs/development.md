@@ -49,7 +49,7 @@ macOS ties the permission to the app's signature, and an ad-hoc signature is dif
 
 There are two suites.
 
-**Unit tests** (`Tests/SnaplyCoreTests`) cover the pure logic: zone placement and gaps, locked widths, hit testing and spanning, drop targets, display selection, next / previous, windows that refuse a size, the editor's tiling rules, and config loading, repair, backup and file watching. They run anywhere, in under a second.
+**Unit tests** (`Tests/SnaplyCoreTests`) cover the pure logic: zone placement and gaps, locked widths and heights, hit testing and spanning, drop targets, display selection and order, next / previous, moving between displays, windows that refuse a size, the editor's tiling rules, typed numbers and undo history, shortcuts (defaults, recorded ones, clashes), layouts per combination of displays, the diagnostic log, and config loading, repair, backup and file watching. They run anywhere, in under a second.
 
 **End-to-end tests** (`Tests/SnaplyAppTests`) drive the real thing: they start a small window in its own process (`SnaplyTestWindow`) and use Snaply's own code on it.
 
@@ -59,7 +59,7 @@ There are two suites.
 | `PlatformContractTests` | What Snaply assumes about macOS: the window-list fields, display UUIDs, how the macOS tiling settings are stored and that switching them off is read back, shortcuts registering and firing |
 | `AppLogicTests` | App code that needs no other window and no Accessibility access, so it also runs on your Mac: the menu (every item present, one snap item per zone, turning Snaply off and picking a layout being saved, Next Layout, Copy Diagnostics); Settings (bindings, recording a shortcut, the windows laying out); the zone editor driven through its mouse handling (drawing a zone, dragging a shared edge, swapping, undo and redo, typed numbers, locks) |
 
-They need Accessibility for the process running them. Without it they are **skipped**, so a plain `swift test` on your Mac runs the unit tests and reports the rest as skipped. To run them locally:
+`WindowTests` and `PlatformContractTests` need Accessibility for the process running them. Without it they are **skipped**, so a plain `swift test` on your Mac runs the unit tests and `AppLogicTests` and reports the rest as skipped. To run them locally:
 
 ```bash
 scripts/e2e.sh
@@ -67,7 +67,7 @@ scripts/e2e.sh
 
 Quit Snaply first, give your terminal Accessibility access, and leave the mouse and keyboard alone while it runs: the tests move the pointer, drag a window and press shortcuts.
 
-Not covered by any test: the menu, Settings, the permission window, the zone editor's mouse handling, and more than one display. Those are still checked by hand with the list below.
+Not covered by any test: a real click on the menu or in Settings (the tests call the code behind it), how those windows look, a grant that has gone stale, and more than one real display. Those are still checked by hand with the list below.
 
 ## Catching macOS changes
 
@@ -98,6 +98,7 @@ On a build with Accessibility granted.
 **Permission**
 - [ ] First launch shows the permission window; it closes by itself when access is granted.
 - [ ] Revoking access dims the icon within a few seconds.
+- [ ] Rebuild the app while it runs: the permission window opens saying access stopped working; **Restart Snaply** and **Reset Entry** work.
 
 **Drag**
 - [ ] ⇧ + drag a Finder window: zones appear at once on all displays; the one under the pointer is highlighted.
@@ -107,6 +108,7 @@ On a build with Accessibility granted.
 - [ ] Press ⇧ only after starting the drag: zones appear.
 - [ ] Drag a snapped window away without ⇧: it gets its old size back. From a zone at the right edge, the width comes back when you drop it.
 - [ ] ⇧ + drag-selecting text or resizing a window: no overlay.
+- [ ] With drop targets on: a drag without ⇧ shows a target per zone; dropping on one snaps, beside it only moves; ⇧ still shows whole zones.
 - [ ] Repeat with Safari, a Chromium browser, an Electron app, Terminal and a fixed-size window (System Settings).
 
 **Shortcuts**
@@ -114,9 +116,15 @@ On a build with Accessibility granted.
 - [ ] A shortcut right after a drag snap: the window stays in the second zone.
 - [ ] A missing zone number and a full-screen window beep.
 - [ ] Changing the modifiers in Settings takes effect immediately.
+- [ ] Record a shortcut for a zone above 9 and for Next Layout; both work, and the layout's zones flash on switching.
+- [ ] Record keys another action uses: they move, Settings says who lost them, and the old action no longer reacts.
+- [ ] Close Settings while recording: all shortcuts work again.
 
 **Editor**
 - [ ] Draw, move, swap, resize, split, renumber, delete; edges stick to neighbours and fractions.
+- [ ] Type X, Y, W and H for a zone, leaving a field with Tab and with a click; neighbours follow in a tiled layout.
+- [ ] ⌘Z and ⇧⌘Z step through every kind of change.
+- [ ] Lock Width and Lock Height, alone and together; the caption says when a lock is not in effect on this display.
 - [ ] Save applies immediately; Cancel and esc discard.
 
 **Config**
@@ -126,6 +134,11 @@ On a build with Accessibility granted.
 **Displays**
 - [ ] Each display keeps its own layout; unplugging and re-plugging keeps the assignment.
 - [ ] Drag a window from one display into a zone on another with a different resolution.
+- [ ] ⌃⌥↓ / ⌃⌥↑ move a snapped and an unsnapped window to the other display; with one display the keys reach other apps.
+- [ ] With layouts per combination on: choose a layout for the laptop panel beside a monitor, unplug, choose another, plug back in.
+
+**Diagnostics**
+- [ ] With the log on, a snap adds lines; **Copy Diagnostics** gives a report without window titles, app names or your account name.
 
 ## Known gaps
 

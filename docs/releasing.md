@@ -72,4 +72,4 @@ The roles are declared in `dever-labs/homelab`. `scripts/gh-app-token.py` is sha
 
 ## What gets installed
 
-`/Applications/Snaply.app` (a single universal binary and an icon), `~/Library/Application Support/Snaply/config.json`, an Accessibility entry and, if switched on, a login item. No system extensions, daemons or helper tools.
+`/Applications/Snaply.app` (a single universal binary and an icon), `~/Library/Application Support/Snaply/config.json`, an Accessibility entry and, if switched on, a login item and a diagnostic log in `~/Library/Logs/Snaply`. No system extensions, daemons or helper tools.

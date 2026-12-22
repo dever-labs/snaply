@@ -39,7 +39,7 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `requireModifier` | bool | `true`: zones show while the key is held. `false`: zones show on every drag and the key hides them |
 | `dropTargets` | bool, default `false` | `true`: a drag without the key shows a drop target in the middle of each zone, and only a drop on a target snaps. The key shows the full zones; `requireModifier` is not used |
 | `hotkeysEnabled` | bool | Shortcuts on / off |
-| `hotkeyModifiers` | array of modifiers | Sets the default shortcuts: combined with 1–9 (zones), ←/→ (previous / next zone) and ↑/↓ (previous / next display). Must include control, option or command |
+| `hotkeyModifiers` | array of modifiers | Sets the default shortcuts: combined with 1–9 (zones), ←/→ (previous / next zone) and ↑/↓ (previous / next display; registered only while two or more displays are connected). Must include control, option or command |
 | `shortcuts` | array, default empty | Your own shortcuts, see below |
 | `gap` | number, 0–64 | Points between zones and at the display edge |
 | `restoreSizeOnUnsnap` | bool | Give a window its old size back when it is dragged out of a zone. A window leaving a zone at the right or bottom edge of the display gets the rest of its size when it is dropped, as far as it fits there |
@@ -51,14 +51,14 @@ Everything is in one file: `~/Library/Application Support/Snaply/config.json` (m
 | `layouts[].allowOverlap` | bool, default `false` | Editor behaviour only: tiled with linked edges, or free to overlap |
 | `layouts[].zones[].id` | integer ≥ 1 | The zone number |
 | `layouts[].zones[].x` `y` `width` `height` | 0…1 | Fraction of the display's usable area, from the top-left |
-| `layouts[].zones[].fixedHeight` | number (points), optional | Locked height, the same for rows; see [zones and displays](zones-and-displays.md#locked-height) |
 | `layouts[].zones[].fixedWidth` | number (points), optional | Locked width; see [zones and displays](zones-and-displays.md#how-a-locked-width-is-applied) |
+| `layouts[].zones[].fixedHeight` | number (points), optional | Locked height, the same for rows; see [zones and displays](zones-and-displays.md#locked-height) |
 | `displayLayouts` | object | Display UUID → layout id. Machine-specific; layouts transfer between Macs, assignments do not |
 
 ## How the file is read
 
 - **Every key is optional.** Missing keys take their default; `{"gap": 0}` is a valid file.
-- **Odd values are repaired silently:** the gap is clamped; zones are clamped into the display; empty or broken zones, duplicate zone numbers and duplicate layout ids are dropped (first wins); assignments to layouts that no longer exist are removed; an empty layout list is replaced by the defaults.
+- **Odd values are repaired silently:** the gap is clamped; shortcut entries with an unknown action or unusable keys are dropped; zones are clamped into the display; empty or broken zones, duplicate zone numbers and duplicate layout ids are dropped (first wins); assignments to layouts that no longer exist are removed; an empty layout list is replaced by the defaults.
 - **Edits are picked up as you save,** about a quarter of a second later. Snaply watches both the folder and the file, because editors save in two ways: some replace the file, others write into it.
 
 ## When the file is wrong
@@ -85,9 +85,9 @@ Settings → **All shortcuts** → **Record** writes these; by hand they look li
 |---|---|
 | `zone:N` | Focused window to zone N |
 | `next`, `previous` | Next / previous zone |
-| `nextDisplay`, `previousDisplay` | Focused window to the next / previous display (left to right, then top to bottom). A window sitting in a zone goes to the zone with the same number; any other keeps its relative place and size |
-| `nextLayout` | Next layout on the display with the focused window |
-| `layout:ID` | That layout on the display with the focused window |
+| `nextDisplay`, `previousDisplay` | Focused window to the next / previous display (left to right, then top to bottom). A window sitting in a zone goes to the zone with the same number; any other keeps its size and relative place |
+| `nextLayout` | Next layout on the display with the focused window. No default keys |
+| `layout:ID` | That layout on the display with the focused window. No default keys |
 
 - An entry replaces the default for its action. An entry without `keyCode` leaves the action with no shortcut.
 - `keyCode` is the hardware key (a macOS virtual key code), so a shortcut stays on the same physical key in every keyboard layout. Settings names keys by their US-layout print.
