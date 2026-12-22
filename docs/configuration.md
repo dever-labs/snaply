@@ -92,4 +92,5 @@ Settings → **All shortcuts** → **Record** writes these; by hand they look li
 - An entry replaces the default for its action. An entry without `keyCode` leaves the action with no shortcut.
 - `keyCode` is the hardware key (a macOS virtual key code), so a shortcut stays on the same physical key in every keyboard layout. Settings names keys by their US-layout print.
 - A shortcut needs control, option or command, unless it is a function key. Entries that do not are dropped.
-- A default gives way to your own shortcut on the same keys. Two of your own on the same keys: the first one wins and Settings names the other.
+- A key press never belongs to two actions. Recording keys that another action uses takes them from it, and Settings says which action lost them; that action then shows its default keys if they are free, otherwise none.
+- In a hand-edited file, a default gives way to your own shortcut on the same keys, and of two of your own on the same keys the first one wins and Settings names the other.

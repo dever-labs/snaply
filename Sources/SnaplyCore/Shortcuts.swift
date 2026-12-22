@@ -185,6 +185,29 @@ extension Config {
         return (bindings, conflicts)
     }
 
+    /// The shortcut that is really registered for an action: unlike
+    /// `shortcut(for:)` it is nil for a default whose keys went to another action.
+    public func effectiveShortcut(for action: ShortcutAction) -> Shortcut? {
+        resolvedShortcuts().bindings.first { $0.action == action }?.shortcut
+    }
+
+    /// The action these keys currently trigger, other than `action` itself.
+    public func action(using shortcut: Shortcut, except action: ShortcutAction) -> ShortcutAction? {
+        resolvedShortcuts().bindings.first { $0.action != action && $0.shortcut.pressIdentity == shortcut.pressIdentity }?.action
+    }
+
+    /// Gives keys to an action, taking them from whichever action had them, so
+    /// no key press ever belongs to two actions. Returns the action that lost them.
+    @discardableResult
+    public mutating func takeShortcut(_ shortcut: Shortcut, for action: ShortcutAction) -> ShortcutAction? {
+        let previous = self.action(using: shortcut, except: action)
+        // A shortcut the user recorded for the other action is dropped; a default
+        // gives way by itself. Either way that action goes back to what is free.
+        if let previous, customBinding(for: previous) != nil { setShortcut(nil, for: previous) }
+        setShortcut(.some(shortcut), for: action)
+        return previous
+    }
+
     /// Sets, clears (`.some(nil)`) or resets to the default (`nil`) the shortcut of an action.
     public mutating func setShortcut(_ shortcut: Shortcut??, for action: ShortcutAction) {
         shortcuts.removeAll { $0.action == action.key }

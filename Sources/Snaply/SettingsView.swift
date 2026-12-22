@@ -19,6 +19,8 @@ final class SettingsModel: ObservableObject {
 
     /// The action whose shortcut is being recorded.
     @Published private(set) var recording: ShortcutAction?
+    /// Says which action lost its keys to the shortcut just recorded.
+    @Published var shortcutNotice: String?
     private var recorder: Any?
 
     /// Every action a shortcut can be given to, in the order Settings lists them.
@@ -54,7 +56,13 @@ final class SettingsModel: ObservableObject {
             return false
         }
         stopRecording()
-        setShortcut(.some(shortcut), for: action)
+        var copy = config
+        let previous = copy.takeShortcut(shortcut, for: action)
+        shortcutNotice = previous.map {
+            "\(shortcut.displayName) now belongs to \(ShortcutTitles.title(of: action, layouts: config.layouts)). "
+                + "\(ShortcutTitles.title(of: $0, layouts: config.layouts)) no longer uses it."
+        }
+        onChange?(copy)
         return true
     }
 
@@ -68,6 +76,7 @@ final class SettingsModel: ObservableObject {
 
     /// A shortcut, `.some(nil)` for none, or nil to go back to the default.
     func setShortcut(_ shortcut: Shortcut??, for action: ShortcutAction) {
+        shortcutNotice = nil
         var copy = config
         copy.setShortcut(shortcut, for: action)
         onChange?(copy)
@@ -188,6 +197,10 @@ struct SettingsView: View {
                             .padding(.trailing, 12)
                         }
                         .frame(height: 230)
+                        if let notice = model.shortcutNotice {
+                            Label(notice, systemImage: "arrow.left.arrow.right")
+                                .font(.callout)
+                        }
                         Text("Record a shortcut for anything in the list, such as a zone above 9 or a layout. The modifiers above only set the defaults.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -249,7 +262,8 @@ struct ShortcutRow: View {
     let action: ShortcutAction
 
     var body: some View {
-        let shortcut = model.config.shortcut(for: action)
+        // What is really registered: a default whose keys went elsewhere shows as none.
+        let shortcut = model.config.effectiveShortcut(for: action)
         let custom = model.config.customBinding(for: action) != nil
         HStack {
             Text(ShortcutTitles.title(of: action, layouts: model.config.layouts))
