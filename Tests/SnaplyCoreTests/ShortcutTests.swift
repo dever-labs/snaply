@@ -99,6 +99,39 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(resolved.bindings.filter { $0.shortcut.keyCode == 0 }.map(\.action), [.zone(10)])
     }
 
+    func testRecordingKeysADefaultUsesTakesThemFromIt() {
+        var config = Config()
+        let zoneOneKeys = Shortcut(keyCode: 18, modifiers: defaults)
+        XCTAssertEqual(config.action(using: zoneOneKeys, except: .nextLayout), .zone(1))
+        XCTAssertNil(config.action(using: zoneOneKeys, except: .zone(1)), "An action's own keys are not a clash.")
+        XCTAssertEqual(config.takeShortcut(zoneOneKeys, for: .nextLayout), .zone(1))
+        XCTAssertEqual(config.effectiveShortcut(for: .nextLayout), zoneOneKeys)
+        XCTAssertNil(config.effectiveShortcut(for: .zone(1)), "Zone 1 must show as having no shortcut.")
+        XCTAssertNotNil(config.shortcut(for: .zone(1)), "Its default is still there for when the keys are free again.")
+        // Freeing the keys gives the default back.
+        config.setShortcut(nil, for: .nextLayout)
+        XCTAssertEqual(config.effectiveShortcut(for: .zone(1)), zoneOneKeys)
+    }
+
+    func testRecordingKeysAnotherRecordedShortcutUsesMovesThem() {
+        var config = Config()
+        let keys = Shortcut(keyCode: 0, modifiers: defaults)
+        XCTAssertNil(config.takeShortcut(keys, for: .zone(10)))
+        // The same keys in another modifier order are the same key press.
+        XCTAssertEqual(config.takeShortcut(Shortcut(keyCode: 0, modifiers: [.option, .control]), for: .zone(11)), .zone(10))
+        XCTAssertNil(config.effectiveShortcut(for: .zone(10)))
+        XCTAssertNil(config.customBinding(for: .zone(10)))
+        XCTAssertEqual(config.effectiveShortcut(for: .zone(11))?.keyCode, 0)
+        XCTAssertTrue(config.resolvedShortcuts().conflicts.isEmpty)
+        // Taken from a customised default: that action falls back to its default keys.
+        XCTAssertEqual(config.takeShortcut(keys, for: .next), .zone(11))
+        XCTAssertEqual(config.takeShortcut(Shortcut(keyCode: 1, modifiers: defaults), for: .previous), nil)
+        XCTAssertEqual(config.takeShortcut(keys, for: .previous), .next)
+        XCTAssertEqual(config.effectiveShortcut(for: .next)?.keyCode, KeyCodes.rightArrow)
+        let presses = config.resolvedShortcuts().bindings.map(\.shortcut.pressIdentity)
+        XCTAssertEqual(Set(presses).count, presses.count, "A key press belongs to two actions.")
+    }
+
     func testBrokenEntriesAreDroppedOnLoad() throws {
         let json = #"""
             {"shortcuts": [

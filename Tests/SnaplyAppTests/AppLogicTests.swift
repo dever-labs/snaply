@@ -52,6 +52,19 @@ final class AppLogicTests: XCTestCase {
         XCTAssertEqual(saved.last?.shortcut(for: .next)?.keyCode, KeyCodes.rightArrow)
     }
 
+    func testRecordingKeysInUseSaysWhoLostThem() {
+        let model = SettingsModel()
+        model.onChange = { model.config = $0 }
+        model.startRecording(.nextLayout)
+        XCTAssertTrue(model.record(Shortcut(keyCode: 18, modifiers: [.control, .option]), for: .nextLayout))
+        XCTAssertEqual(model.shortcutNotice, "⌃⌥1 now belongs to Next Layout. Zone 1 no longer uses it.")
+        XCTAssertNil(model.config.effectiveShortcut(for: .zone(1)))
+        // Keys nobody uses: nothing to report.
+        model.startRecording(.zone(10))
+        XCTAssertTrue(model.record(Shortcut(keyCode: 0, modifiers: [.control, .option]), for: .zone(10)))
+        XCTAssertNil(model.shortcutNotice)
+    }
+
     func testModifiersAreReadFromAKeyPress() {
         XCTAssertEqual(SettingsModel.modifiers(in: [.command, .shift, .capsLock]), [.shift, .command])
         XCTAssertEqual(SettingsModel.modifiers(in: [.control, .option]), [.control, .option])

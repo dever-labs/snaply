@@ -557,7 +557,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// A menu item for an action, showing its shortcut when it has one.
     private func menuItem(for action: ShortcutAction) -> NSMenuItem {
         let item = ActionItem(title(of: action, in: config)) { [weak self] in self?.perform(action) }
-        if let registered = registeredShortcuts, let shortcut = config.shortcut(for: action),
+        if let registered = registeredShortcuts, let shortcut = config.effectiveShortcut(for: action),
             registered.contains("\(action.key)=\(shortcut.pressIdentity)"),
             let key = ShortcutTitles.keyEquivalent(for: shortcut.keyCode)
         {

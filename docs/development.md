@@ -134,5 +134,6 @@ On a build with Accessibility granted.
 | Several displays are tested as logic only (display order, moving a window across, layouts per combination), never on two real displays: CI runners have one | A virtual second display on the runner, if macOS offers a supported way |
 | The menu and editor tests call the code behind a click, not a click on screen | Drive the status item and the editor with synthetic events, as `WindowTests` does for drags |
 | No automatic check on the newest macOS until GitHub offers a runner | `scripts/e2e.sh` by hand, or a self-hosted runner |
+| No action for moving a window to another desktop (Space) | macOS has no interface for it: the private calls are refused for other apps' windows since macOS 14.5, and the other routes need System Integrity Protection disabled. Simulating the gesture (hold the title bar, press ⌃→) was tried and dropped: it takes the pointer, and a press started from a shortcut is easily taken for a control-click. Revisit if macOS offers a supported way |
 | English only | String catalog |
 | Legacy shortcut API (Carbon) | Still what current tools rely on; isolated in `HotkeyManager` |
