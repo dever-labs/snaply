@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/dever-labs/snaply/compare/v0.1.0...v0.2.0) (2026-12-22)
+
+
+### Features
+
+* larger drop targets that scale with their zone ([#11](https://github.com/dever-labs/snaply/issues/11)) ([53ddb15](https://github.com/dever-labs/snaply/commit/53ddb159f4b510dc64a00057e280c1fbbccc763f))
+* snap without the trigger key using drop targets ([#9](https://github.com/dever-labs/snaply/issues/9)) ([e3b266a](https://github.com/dever-labs/snaply/commit/e3b266ac8d5e8a4c765ee3bf75d33d89a2f55599))
+
+
+### Bug Fixes
+
+* notice when Accessibility access stops working while Snaply runs ([#10](https://github.com/dever-labs/snaply/issues/10)) ([af04e80](https://github.com/dever-labs/snaply/commit/af04e80f23929d94acb387c6c4e4a09048cebe74))
+* restore a window's size when it leaves a zone at the display edge ([#6](https://github.com/dever-labs/snaply/issues/6)) ([fc3bfad](https://github.com/dever-labs/snaply/commit/fc3bfad4e4ec0b252c9f03620fec2b60a0c3dc77))
+
 ## 0.1.0 (2026-12-21)
 
 
