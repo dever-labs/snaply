@@ -46,7 +46,7 @@ It is built for people who know FancyZones from PowerToys on Windows and miss it
 ### Made for more than one monitor
 - Each physical display **remembers its own layout**, also after unplugging
 - A display Snaply has not seen before gets a sensible default for its shape
-- **Lock Width** keeps a zone at a fixed width in points, so your main zone is the same size on every ultrawide; on a smaller screen the layout falls back to its proportions
+- **Lock Width** keeps a zone at a fixed width in points, so your main zone is the same size on every ultrawide; on a smaller screen the layout falls back to its proportions. **Lock Height** does the same for rows
 
 ### Stays out of the way
 - Menu bar only: no Dock icon, no main window, optional launch at login

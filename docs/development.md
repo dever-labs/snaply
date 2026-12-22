@@ -133,7 +133,6 @@ On a build with Accessibility granted.
 | End-to-end tests do not cover the menu, Settings, the editor or several displays | Extend `Tests/SnaplyAppTests`; a second virtual display for the multi-display cases |
 | No automatic check on the newest macOS until GitHub offers a runner | `scripts/e2e.sh` by hand, or a self-hosted runner |
 | No profiles per monitor combination | See [zones and displays](zones-and-displays.md#not-built-profiles-per-monitor-combination) |
-| No locked height | Mirror the column logic for rows |
 | The editor has no undo and no numeric entry | `UndoManager`; inspector fields |
 | English only | String catalog |
 | Legacy shortcut API (Carbon) | Still what current tools rely on; isolated in `HotkeyManager` |

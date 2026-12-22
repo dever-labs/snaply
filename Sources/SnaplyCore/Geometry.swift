@@ -62,8 +62,9 @@ public enum Geometry {
     }
 
     public static func place(_ layout: Layout, on screen: ScreenGeometry, gap: Double) -> [PlacedZone] {
-        let areaWidth = Double(screen.visibleFrame.width) - max(gap, 0)
-        return resolvingFixedWidths(layout.zones, areaWidth: areaWidth).map {
+        let area = CGSize(
+            width: Double(screen.visibleFrame.width) - max(gap, 0), height: Double(screen.visibleFrame.height) - max(gap, 0))
+        return resolvingFixedSizes(layout.zones, area: area).map {
             PlacedZone(id: $0.id, frame: frame(of: $0, in: screen.visibleFrame, gap: gap))
         }
     }
@@ -71,6 +72,19 @@ public enum Geometry {
     /// Fixed-width zones may take at most this share of a display; beyond it
     /// the layout falls back to its proportions.
     public static let fixedWidthLimit = 0.8
+
+    /// Whether locked heights take effect on a display this tall.
+    public static func fixedHeightsApply(_ zones: [Zone], areaHeight: Double) -> Bool {
+        fixedWidthsApply(zones.map(\.transposed), areaWidth: areaHeight)
+    }
+
+    /// Applies locked widths and locked heights for a display with this usable
+    /// area. Each direction is independent: rows are worked out exactly like
+    /// columns, and one falling back to proportions does not affect the other.
+    public static func resolvingFixedSizes(_ zones: [Zone], area: CGSize) -> [Zone] {
+        let wide = resolvingFixedWidths(zones, areaWidth: Double(area.width))
+        return resolvingFixedWidths(wide.map(\.transposed), areaWidth: Double(area.height)).map(\.transposed)
+    }
 
     /// Whether locked widths take effect on a display this wide, or the layout
     /// falls back to its proportions there.

@@ -65,6 +65,10 @@ Widths are in points, not physical pixels: a 5K display running at "looks like 2
 
 Editing a locked zone on a display where the lock is not in effect changes only the proportions and leaves the locked width alone; the zone's caption says so. There is no locked height.
 
+### Locked height
+
+**Lock Height** does the same for rows, with `fixedHeight`: the zone keeps its height in points on every display that is tall enough, and the zones above and below share the rest. It is worked out exactly like a locked width, with rows in place of columns, and independently of it: on a display that is wide enough but too short, the width lock holds while the height falls back to its proportion.
+
 ### Not built: profiles per monitor combination
 
 Per-display memory gives each monitor its own arrangement automatically. What it cannot do is make the *same* display behave differently depending on what else is connected — typically the laptop panel: one full zone as a side screen at the desk, two columns when it is the only screen. That would need named profiles matched on the set of connected displays. It is left out until it proves necessary.
