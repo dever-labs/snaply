@@ -4,8 +4,15 @@ import SnaplyCore
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let store = ConfigStore(url: ConfigStore.defaultURL)
-    private var config = Config()
+    private let store: ConfigStore
+    private(set) var config = Config()
+
+    /// - Parameter store: where the config is kept; tests pass a temporary file.
+    init(store: ConfigStore = ConfigStore(url: ConfigStore.defaultURL)) {
+        self.store = store
+        super.init()
+    }
+
     private var configProblem: String?
 
     private let engine = SnapEngine()
@@ -168,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Config
 
-    private func apply(_ new: Config, persist: Bool) {
+    func apply(_ new: Config, persist: Bool) {
         let clean = new.sanitized()
         if clean.diagnostics != Log.shared.isEnabled {
             Log.shared.isEnabled = clean.diagnostics

@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import SwiftUI
 import XCTest
 
 @testable import SnaplyApp
@@ -200,5 +201,145 @@ final class AppLogicTests: XCTestCase {
         changes = 0
         canvas.setSelected(.width, points: 300)
         XCTAssertGreaterThan(changes, 0)
+    }
+
+    // MARK: Menu
+
+    /// An app delegate that was never launched: no status item, no monitors,
+    /// and a config file of its own.
+    private func app(_ change: (inout Config) -> Void = { _ in }) -> (AppDelegate, ConfigStore) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snaply-menu-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let store = ConfigStore(url: folder.appendingPathComponent("config.json"))
+        let delegate = AppDelegate(store: store)
+        var config = Config()
+        config.hotkeysEnabled = false  // the menu tests must not claim real shortcuts
+        change(&config)
+        delegate.apply(config, persist: false)
+        return (delegate, store)
+    }
+
+    private func menu(of delegate: AppDelegate) -> NSMenu {
+        let menu = NSMenu()
+        delegate.menuNeedsUpdate(menu)
+        return menu
+    }
+
+    private func allItems(_ menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { [$0] + ($0.submenu.map(allItems) ?? []) }
+    }
+
+    private func item(_ title: String, in menu: NSMenu) -> NSMenuItem? {
+        allItems(menu).first { $0.title == title }
+    }
+
+    private func click(_ item: NSMenuItem?, file: StaticString = #filePath, line: UInt = #line) {
+        guard let item, let action = item.action, let target = item.target else {
+            return XCTFail("The menu item is missing or does nothing.", file: file, line: line)
+        }
+        _ = target.perform(action)
+    }
+
+    func testMenuHasEverythingAUserNeeds() throws {
+        let (delegate, _) = app()
+        let menu = menu(of: delegate)
+        for title in ["Enabled", "Snap Focused Window", "Settings…", "Reveal Config File", "Copy Diagnostics", "Quit Snaply", "Next Layout", "Delete Layout"] {
+            XCTAssertNotNil(item(title, in: menu), "“\(title)” is missing from the menu.")
+        }
+        // Not launched, so access was never checked: the way to grant it comes first.
+        XCTAssertEqual(menu.items.first?.title, "Grant Accessibility Access…")
+        XCTAssertEqual(item("Snap Focused Window", in: menu)?.isEnabled, false)
+        XCTAssertEqual(item("Enabled", in: menu)?.state, .on)
+        // Every layout can be picked and edited on every display.
+        for layout in delegate.config.layouts {
+            XCTAssertEqual(
+                allItems(menu).filter { $0.title == layout.name }.count, NSScreen.screens.count + 1,
+                "“\(layout.name)” should be listed once per display and once under Delete Layout.")
+        }
+        XCTAssertNotNil(item("New Layout…", in: menu))
+        XCTAssertFalse(allItems(menu).contains { $0.keyEquivalentModifierMask.contains(.control) }, "Shortcuts are off, yet the menu shows some.")
+    }
+
+    func testMenuListsOneSnapItemPerZoneAndTheMoves() throws {
+        let screens = Screens.all()
+        try XCTSkipIf(screens.isEmpty, "No display.")
+        let (delegate, _) = app { config in
+            config.layouts.append(Layout(id: "five", name: "Five", zones: (1...5).map { Zone(id: $0, x: Double($0 - 1) * 0.2, y: 0, width: 0.2, height: 1) }))
+            for screen in screens { config.displayLayouts[screen.geometry.id] = "five" }
+        }
+        let snap = try XCTUnwrap(item("Snap Focused Window", in: menu(of: delegate))?.submenu)
+        let titles = snap.items.filter { !$0.isSeparatorItem }.map(\.title)
+        XCTAssertEqual(Array(titles.prefix(7)), ["Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Next Zone", "Previous Zone"])
+        XCTAssertEqual(titles.contains("Next Display"), screens.count > 1, "Moving between displays is only offered with more than one.")
+    }
+
+    func testTurningSnaplyOffFromTheMenuIsSaved() throws {
+        let (delegate, store) = app()
+        click(item("Enabled", in: menu(of: delegate)))
+        XCTAssertFalse(delegate.config.enabled)
+        XCTAssertEqual(item("Enabled", in: menu(of: delegate))?.state, .off)
+        guard case .loaded(let saved) = store.load() else { return XCTFail("Nothing was saved.") }
+        XCTAssertFalse(saved.enabled)
+    }
+
+    func testPickingALayoutFromTheMenuAssignsItToThatDisplay() throws {
+        let screen = try XCTUnwrap(Screens.all().first, "No display.")
+        let (delegate, store) = app()
+        let wanted = try XCTUnwrap(delegate.config.layouts.last)
+        let before = menu(of: delegate)
+        // The first item with this name belongs to the first display.
+        click(allItems(before).first { $0.title == wanted.name })
+        XCTAssertEqual(delegate.config.displayLayouts[screen.geometry.id], wanted.id)
+        XCTAssertEqual(allItems(menu(of: delegate)).first { $0.title == wanted.name }?.state, .on)
+        XCTAssertNotNil(item("Edit “\(wanted.name)”…", in: menu(of: delegate)))
+        guard case .loaded(let saved) = store.load() else { return XCTFail("Nothing was saved.") }
+        XCTAssertEqual(saved.displayLayouts[screen.geometry.id], wanted.id)
+    }
+
+    func testNextLayoutFromTheMenuCyclesTheDisplayUnderThePointer() throws {
+        let screens = Screens.all()
+        let geometry = try XCTUnwrap(Geometry.screen(at: Screens.pointer, in: screens.map(\.geometry)), "No display.")
+        let (delegate, _) = app()
+        let layouts = delegate.config.layouts
+        let current = delegate.config.layout(forDisplay: geometry.id, aspectRatio: geometry.aspectRatio)
+        let index = try XCTUnwrap(layouts.firstIndex { $0.id == current.id })
+        click(item("Next Layout", in: menu(of: delegate)))
+        XCTAssertEqual(delegate.config.displayLayouts[geometry.id], layouts[(index + 1) % layouts.count].id)
+        E2E.pump(1.2)  // let the brief preview of the new zones go away
+    }
+
+    func testCopyDiagnosticsPutsAReportOnTheClipboardWithoutPrivateData() throws {
+        let (delegate, _) = app()
+        let pasteboard = NSPasteboard.general
+        let previous = pasteboard.string(forType: .string)
+        defer {
+            pasteboard.clearContents()
+            if let previous { pasteboard.setString(previous, forType: .string) }
+        }
+        click(item("Copy Diagnostics", in: menu(of: delegate)))
+        let report = try XCTUnwrap(pasteboard.string(forType: .string))
+        XCTAssertTrue(report.hasPrefix("Snaply "))
+        XCTAssertTrue(report.contains("Accessibility: notGranted"))
+        XCTAssertTrue(report.contains("Displays"))
+        XCTAssertTrue(report.contains("Diagnostic log: off"))
+        XCTAssertFalse(report.contains(NSUserName()), "The report must not carry the user's name or home folder.")
+    }
+
+    // MARK: Windows
+
+    func testSettingsAndPermissionWindowsLayOut() {
+        let model = SettingsModel()
+        model.config = Config(dropTargets: true, diagnostics: true, layoutsPerDisplaySet: true)
+        model.hotkeyProblem = "In use by another app: ⌃⌥1"
+        model.configProblem = "config.json: broken"
+        model.systemEdgeTilingOn = true
+        let settings = NSHostingView(rootView: SettingsView(model: model))
+        XCTAssertGreaterThan(settings.fittingSize.height, 300)
+        XCTAssertEqual(settings.fittingSize.width, 500, accuracy: 1)
+        for stale in [false, true] {
+            let permission = NSHostingView(
+                rootView: PermissionView(stale: stale, openSettings: {}, resetPermission: {}, restart: {}, quit: {}))
+            XCTAssertGreaterThan(permission.fittingSize.height, 150)
+        }
     }
 }

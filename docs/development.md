@@ -57,6 +57,7 @@ There are two suites.
 |---|---|
 | `WindowTests` | Setting and reading a frame; the window server agreeing with Accessibility; snapping into each zone; shortcut actions on the focused window; a window that refuses the size; a real ⇧-drag showing zones and snapping on release; a drag without the key only moving the window; drop targets: a plain drag onto a target snapping, beside it only moving, one that starts on a target not snapping, and the trigger key still using the whole zone; dragging a snapped window away restoring its size: during the drag, after a zone-to-zone move, out of a zone at the display edge, and after being dropped back into one |
 | `PlatformContractTests` | What Snaply assumes about macOS: the window-list fields, display UUIDs, how the macOS tiling settings are stored and that switching them off is read back, shortcuts registering and firing |
+| `AppLogicTests` | App code that needs no other window and no Accessibility access, so it also runs on your Mac: the menu (every item present, one snap item per zone, turning Snaply off and picking a layout being saved, Next Layout, Copy Diagnostics); Settings (bindings, recording a shortcut, the windows laying out); the zone editor driven through its mouse handling (drawing a zone, dragging a shared edge, swapping, undo and redo, typed numbers, locks) |
 
 They need Accessibility for the process running them. Without it they are **skipped**, so a plain `swift test` on your Mac runs the unit tests and reports the rest as skipped. To run them locally:
 
@@ -130,7 +131,8 @@ On a build with Accessibility granted.
 
 | Gap | Possible direction |
 |---|---|
-| End-to-end tests do not cover the menu, Settings, the editor or several displays | Extend `Tests/SnaplyAppTests`; a second virtual display for the multi-display cases |
+| Several displays are tested as logic only (display order, moving a window across, layouts per combination), never on two real displays: CI runners have one | A virtual second display on the runner, if macOS offers a supported way |
+| The menu and editor tests call the code behind a click, not a click on screen | Drive the status item and the editor with synthetic events, as `WindowTests` does for drags |
 | No automatic check on the newest macOS until GitHub offers a runner | `scripts/e2e.sh` by hand, or a self-hosted runner |
 | English only | String catalog |
 | Legacy shortcut API (Carbon) | Still what current tools rely on; isolated in `HotkeyManager` |
