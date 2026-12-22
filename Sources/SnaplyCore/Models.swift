@@ -142,7 +142,7 @@ public enum ModifierKey: String, Codable, CaseIterable, Identifiable {
 public enum DragDisplay: Equatable {
     /// The full zones: dropping anywhere in one snaps.
     case zones
-    /// A small drop target per zone: only dropping on a target snaps.
+    /// A drop target per zone: only dropping on a target snaps.
     case targets
 }
 

@@ -3,7 +3,7 @@ import SnaplyCore
 
 /// Watches mouse drags and, when a window is being moved with the trigger key
 /// held, shows the zones and snaps the window on release. With drop targets
-/// turned on, a drag without the key shows a small target in each zone instead.
+/// turned on, a drag without the key shows a target in each zone instead.
 ///
 /// It only observes events (it cannot delay or swallow input), and it decides
 /// that "a window is moving" from window server data rather than by asking the
