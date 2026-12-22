@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func screensChanged() {
+        registerShortcuts(for: config)  // the display shortcuts come and go with a second display
         Log.write("displays changed: " + Screens.all().map { Log.describe($0.geometry.frame) }.joined(separator: " "))
         drag.cancel()
         overlay.reset()
@@ -205,7 +206,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func registerShortcuts(for config: Config, force: Bool = false) {
-        let resolved = config.resolvedShortcuts()
+        var resolved = config.resolvedShortcuts()
+        if NSScreen.screens.count < 2 {
+            // With one display the default ⌃⌥↑ / ⌃⌥↓ would only take those keys
+            // away from other apps. Shortcuts the user recorded stay.
+            resolved.bindings.removeAll { binding in
+                (binding.action == .nextDisplay || binding.action == .previousDisplay)
+                    && config.customBinding(for: binding.action) == nil
+            }
+        }
         let wanted: [String]? =
             config.enabled && config.hotkeysEnabled
             ? resolved.bindings.map { "\($0.action.key)=\($0.shortcut.pressIdentity)" } : nil
@@ -297,7 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let generation = flashGeneration
         overlay.show([(screen, engine.placedZones(on: geometry))], activeScreenID: nil, highlighted: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            guard let self, self.flashGeneration == generation else { return }
+            guard let self, self.flashGeneration == generation, !self.drag.isShowingZones else { return }
             self.overlay.hide()
         }
         return true
@@ -398,6 +407,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
+            // Recording a shortcut pauses all of them and takes every key press:
+            // it must not outlive the window it was started in.
+            for name in [NSWindow.willCloseNotification, NSWindow.didResignKeyNotification] {
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.settingsModel.stopRecording()
+                }
+            }
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -534,7 +550,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// A menu item for an action, showing its shortcut when it has one.
     private func menuItem(for action: ShortcutAction) -> NSMenuItem {
         let item = ActionItem(title(of: action, in: config)) { [weak self] in self?.perform(action) }
-        if registeredShortcuts != nil, let shortcut = config.shortcut(for: action),
+        if let registered = registeredShortcuts, let shortcut = config.shortcut(for: action),
+            registered.contains("\(action.key)=\(shortcut.pressIdentity)"),
             let key = ShortcutTitles.keyEquivalent(for: shortcut.keyCode)
         {
             item.keyEquivalent = key
