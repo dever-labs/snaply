@@ -99,6 +99,7 @@ enum Accessibility {
     static func note(_ error: AXError) {
         guard error == .apiDisabled, !refused else { return }
         refused = true
+        Log.write("an Accessibility call was refused for lack of access")
         DispatchQueue.main.async { onRefused?() }
     }
 

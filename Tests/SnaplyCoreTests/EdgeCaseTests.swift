@@ -248,4 +248,46 @@ final class EdgeCaseTests: XCTestCase {
         XCTAssertEqual(AccessStatus(listed: false, refused: true), .notGranted)
         XCTAssertEqual(AccessStatus(listed: true, refused: true), .stale)
     }
+
+    // MARK: Diagnostic log
+
+    private func temporaryLog(maxBytes: Int = 1024) -> DiagnosticLog {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snaply-log-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return DiagnosticLog(url: folder.appendingPathComponent("snaply.log"), maxBytes: maxBytes, now: { Date(timeIntervalSince1970: 0) })
+    }
+
+    func testLogWritesNothingWhileOff() {
+        let log = temporaryLog()
+        var built = false
+        log.log({ built = true; return "hello" }())
+        log.flush()
+        XCTAssertFalse(built, "The message was built although logging is off.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: log.url.path))
+        XCTAssertFalse(Config().diagnostics)
+    }
+
+    func testLogWritesTimestampedLinesInOrder() throws {
+        let log = temporaryLog()
+        log.isEnabled = true
+        log.log("first")
+        log.log("second\nstill second")
+        XCTAssertEqual(log.tail(10), ["1970-01-01T00:00:00.000Z first", "1970-01-01T00:00:00.000Z second still second"])
+        let permissions = try FileManager.default.attributesOfItem(atPath: log.url.path)[.posixPermissions] as? Int
+        XCTAssertEqual(permissions, 0o600, "The log must be readable by its owner only.")
+    }
+
+    func testLogKeepsOnePreviousFileAndStaysSmall() throws {
+        let log = temporaryLog(maxBytes: 400)
+        log.isEnabled = true
+        for index in 0..<60 { log.log("line \(index)") }
+        let tail = log.tail(3)
+        XCTAssertEqual(tail.map { $0.split(separator: " ").last.map(String.init) }, ["57", "58", "59"])
+        for file in [log.url, log.previousURL] {
+            let size = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int)
+            XCTAssertLessThanOrEqual(size, 400)
+        }
+        // Old lines are gone for good: only two files ever exist.
+        XCTAssertFalse(log.tail(1000).contains { $0.hasSuffix("line 0") })
+    }
 }

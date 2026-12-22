@@ -169,6 +169,9 @@ public struct Config: Codable, Equatable {
     public var restoreSizeOnUnsnap: Bool
     /// Show zones on all displays while dragging, not only the one under the pointer.
     public var showOverlayOnAllDisplays: Bool
+    /// Off by default. When on, Snaply writes what it does to a log file on
+    /// this Mac, to help find out why something did not snap.
+    public var diagnostics: Bool
     public var layouts: [Layout]
     /// Display UUID -> layout id.
     public var displayLayouts: [String: String]
@@ -184,6 +187,7 @@ public struct Config: Codable, Equatable {
         gap: Double = 8,
         restoreSizeOnUnsnap: Bool = true,
         showOverlayOnAllDisplays: Bool = true,
+        diagnostics: Bool = false,
         layouts: [Layout] = Templates.defaultLayouts(),
         displayLayouts: [String: String] = [:]
     ) {
@@ -197,6 +201,7 @@ public struct Config: Codable, Equatable {
         self.gap = gap
         self.restoreSizeOnUnsnap = restoreSizeOnUnsnap
         self.showOverlayOnAllDisplays = showOverlayOnAllDisplays
+        self.diagnostics = diagnostics
         self.layouts = layouts
         self.displayLayouts = displayLayouts
     }
@@ -216,6 +221,7 @@ public struct Config: Codable, Equatable {
         restoreSizeOnUnsnap = try c.decodeIfPresent(Bool.self, forKey: .restoreSizeOnUnsnap) ?? d.restoreSizeOnUnsnap
         showOverlayOnAllDisplays =
             try c.decodeIfPresent(Bool.self, forKey: .showOverlayOnAllDisplays) ?? d.showOverlayOnAllDisplays
+        diagnostics = try c.decodeIfPresent(Bool.self, forKey: .diagnostics) ?? d.diagnostics
         layouts = try c.decodeIfPresent([Layout].self, forKey: .layouts) ?? d.layouts
         displayLayouts = try c.decodeIfPresent([String: String].self, forKey: .displayLayouts) ?? d.displayLayouts
     }

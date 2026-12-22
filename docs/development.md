@@ -139,5 +139,4 @@ On a build with Accessibility granted.
 | The editor has no undo and no numeric entry | `UndoManager`; inspector fields |
 | No shortcut for switching layouts | Hot keys per layout |
 | English only | String catalog |
-| No diagnostic logging | Opt-in logging with a "copy diagnostics" item |
 | Legacy shortcut API (Carbon) | Still what current tools rely on; isolated in `HotkeyManager` |

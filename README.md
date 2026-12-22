@@ -159,6 +159,9 @@ That is macOS' own tiling reacting to the same drag — at a screen edge, at the
 **A shortcut does nothing.**
 Another app may own that key combination — Settings lists the ones Snaply could not register. A beep means there is no zone with that number on the window's display, or the window is in full screen.
 
+**Something else does not snap and you want to know why.**
+Turn on **Keep a diagnostic log** in Settings, repeat what failed, then choose **Copy Diagnostics** from the menu bar icon and paste it into an issue. It holds Snaply's version, your displays and zones, and what Snaply decided — no window titles, app names or text.
+
 **A window does not fill its zone exactly.**
 Some windows have a minimum or fixed size. Snaply keeps them anchored to the zone and on screen rather than forcing them.
 
@@ -171,7 +174,7 @@ Accessibility access is powerful, so this is spelled out:
 - Snaply reads **position, size, role and full-screen state** of windows, and sets position and size. Nothing else: no window titles, no text, no screen content.
 - It **does not see what you type.** Shortcuts are registered with the system, which delivers only those combinations. While dragging it observes mouse buttons and modifier keys only.
 - It **cannot delay, block or change** your input.
-- It makes **no network connections.** It writes its config file and one preference flag of its own, and nothing else — with one exception you choose yourself: if you accept its offer to turn off macOS' drag tiling, it switches off those three macOS settings.
+- It makes **no network connections.** It writes its config file, one preference flag of its own and, only if you switch it on, a diagnostic log on your Mac, and nothing else — with one exception you choose yourself: if you accept its offer to turn off macOS' drag tiling, it switches off those three macOS settings.
 
 The full account, including the list of system interfaces used, is in [security and privacy](docs/security-and-privacy.md).
 

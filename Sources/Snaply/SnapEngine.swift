@@ -80,7 +80,11 @@ final class SnapEngine {
         // earlier one; otherwise they would pull the window back to the old zone.
         recheckGeneration += 1
         let generation = recheckGeneration
-        guard let result = window.setFrame(target, within: screen.visibleFrame) else { return }
+        guard let result = window.setFrame(target, within: screen.visibleFrame) else {
+            Log.write("snap to \(Log.describe(target)) failed: the window did not answer")
+            return
+        }
+        Log.write("snap from \(Log.describe(current)) to \(Log.describe(target)), window is now \(Log.describe(result))")
         if let id = windowID {
             if let pending = pendingRestore, pending.id == id {
                 // Picked up from a zone and dropped into another before its old size fitted.
@@ -101,6 +105,7 @@ final class SnapEngine {
                 guard let self, self.recheckGeneration == generation,
                     let now = window.frame, !Geometry.approximatelyEqual(now, expected, tolerance: 2)
                 else { return }
+                Log.write("window moved after the snap to \(Log.describe(now)), putting it back")
                 if let again = window.setFrame(target, within: screen.visibleFrame) {
                     expected = again
                     if let id = windowID { self.memory[id]?.snappedFrame = again }

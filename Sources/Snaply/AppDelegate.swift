@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func screensChanged() {
+        Log.write("displays changed: " + Screens.all().map { Log.describe($0.geometry.frame) }.joined(separator: " "))
         drag.cancel()
         overlay.reset()
         guard let editor else { return }
@@ -126,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if listed, probe { Accessibility.probe() }
         let now = AccessStatus(listed: listed, refused: Accessibility.refused)
         guard now != access else { return }
+        Log.write("access \(access) -> \(now)")
         access = now
         trusted = now == .granted
         trustChanged()
@@ -157,6 +159,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func apply(_ new: Config, persist: Bool) {
         let clean = new.sanitized()
+        if clean.diagnostics != Log.shared.isEnabled {
+            Log.shared.isEnabled = clean.diagnostics
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+            Log.write("logging on: Snaply \(version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), access \(access)")
+        }
         config = clean
         engine.config = clean
         drag.config = clean
@@ -167,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             registeredHotkeys = wanted
             if let wanted {
                 settingsModel.hotkeyProblem = hotkeys.register(modifiers: wanted)
+                Log.write("shortcuts registered: \(ModifierKey.symbols(for: wanted)) \(settingsModel.hotkeyProblem ?? "all claimed")")
             } else {
                 hotkeys.unregisterAll()
                 settingsModel.hotkeyProblem = nil
@@ -223,7 +231,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func perform(_ action: SnapAction) {
         guard config.enabled else { return }
         guard trusted else { return showPermissionWindow() }
-        engine.perform(action)
+        let done = engine.perform(action)
+        Log.write("shortcut \(action): \(done ? "done" : "nothing to do")")
+    }
+
+    private func copyDiagnostics() {
+        let report = DiagnosticReport.text(
+            config: config, access: access, hotkeyProblem: settingsModel.hotkeyProblem, configProblem: configProblem)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report, forType: .string)
     }
 
     private func setLayout(_ layoutID: String, forDisplay displayID: String) {
@@ -429,6 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self else { return }
                 NSWorkspace.shared.activateFileViewerSelecting([self.store.url])
             })
+        menu.addItem(ActionItem("Copy Diagnostics") { [weak self] in self?.copyDiagnostics() })
         menu.addItem(.separator())
 
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String

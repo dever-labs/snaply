@@ -1,3 +1,4 @@
+import AppKit
 import SnaplyCore
 import SwiftUI
 
@@ -127,6 +128,18 @@ struct SettingsView: View {
                 Text("Zones are edited per display from the Snaply menu bar icon.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Diagnostics") {
+                Toggle("Keep a diagnostic log", isOn: model.binding(\.diagnostics))
+                HStack {
+                    Text("Records what Snaply does (a drag was seen, a window went to zone 2) in a file on this Mac. No window titles, app names or text, and nothing is sent anywhere. **Copy Diagnostics** in the menu includes its last lines.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Show Log") { NSWorkspace.shared.activateFileViewerSelecting([Log.shared.url]) }
+                        .disabled(!FileManager.default.fileExists(atPath: Log.shared.url.path))
+                }
             }
 
             Section {
