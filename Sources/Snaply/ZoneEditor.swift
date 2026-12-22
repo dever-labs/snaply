@@ -16,6 +16,7 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
     private var numberFields: [EditorGeometry.Field: NSTextField] = [:]
     private let undoButton = NSButton(title: "Undo", target: nil, action: nil)
     private let redoButton = NSButton(title: "Redo", target: nil, action: nil)
+    private var applyingNumber = false
     private var onFinish: ((Layout?) -> Void)?
 
     init(screen: ResolvedScreen, layout: Layout, onFinish: @escaping (Layout?) -> Void) {
@@ -175,6 +176,8 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
             input.toolTip = help
             input.target = self
             input.action = #selector(numberEntered(_:))
+            // Also when the field is left by Tab or a click: a typed number is never dropped silently.
+            input.cell?.sendsActionOnEndEditing = true
             input.tag = EditorGeometry.Field.allCases.firstIndex(of: field) ?? 0
             input.widthAnchor.constraint(equalToConstant: 62).isActive = true
             numberFields[field] = input
@@ -249,17 +252,27 @@ final class ZoneEditor: NSObject, NSWindowDelegate {
 
     @objc private func numberEntered(_ sender: NSTextField) {
         let fields = EditorGeometry.Field.allCases
-        guard fields.indices.contains(sender.tag) else { return }
+        // Ending the edit below sends this action once more.
+        guard fields.indices.contains(sender.tag), !applyingNumber else { return }
+        applyingNumber = true
+        defer { applyingNumber = false }
         let text = sender.stringValue.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        let shown = canvas.selectedPoints?[fields[sender.tag]].map { String(Int($0)) }
         if let value = Double(text) {
-            canvas.setSelected(fields[sender.tag], points: value)
+            // Leaving a field untouched must not move anything: the fields show whole points.
+            if text != shown { canvas.setSelected(fields[sender.tag], points: value) }
         } else if !text.isEmpty {
             NSSound.beep()
         }
-        // Back to the zones, showing what the number became, so Return and ⌘Z work again.
-        window.makeKey()
-        window.makeFirstResponder(canvas)
-        refreshPanel()
+        if let event = NSApp.currentEvent, event.type == .keyDown, [36, 76].contains(Int(event.keyCode)) {
+            // Return: back to the zones, so Return and ⌘Z work on them again.
+            // Tab or a click keeps the focus where the user put it.
+            panel.makeFirstResponder(nil)
+            window.makeKey()
+            window.makeFirstResponder(canvas)
+        }
+        // Show what the number became; the field that was just left is free to update.
+        DispatchQueue.main.async { [weak self] in self?.refreshPanel() }
     }
 
     @objc private func undoEdit() { canvas.undo() }
