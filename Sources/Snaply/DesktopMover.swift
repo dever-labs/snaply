@@ -46,6 +46,11 @@ enum DesktopMover {
         return systemShortcut(id: next ? moveRightID : moveLeftID, in: table)
     }
 
+    /// The modifier keys physically held right now.
+    static func modifiersHeld() -> CGEventFlags {
+        CGEventSource.flagsState(.hidSystemState).intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand])
+    }
+
     /// Where a window is held: the strip along its top edge, which is part of
     /// the title bar in every window that has one, clear of tabs and toolbar buttons.
     static func grip(for frame: CGRect) -> CGPoint {
@@ -68,8 +73,13 @@ enum DesktopMover {
         let hold = grip(for: frame)
         let pointer = Screens.pointer
         func mouse(_ type: CGEventType, at point: CGPoint) {
-            CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
-                .post(tap: .cghidEventTap)
+            guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+            else { return }
+            // No modifiers, whatever is held on the keyboard: the action is usually
+            // started with a shortcut, and a press with ⌃ still down is a
+            // control-click, which opens a context menu instead of holding the window.
+            event.flags = []
+            event.post(tap: .cghidEventTap)
         }
         func key(down: Bool) {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: shortcut.keyCode, keyDown: down) else { return }
@@ -83,25 +93,39 @@ enum DesktopMover {
         }
 
         isRunning = true
-        Log.write("desktop move \(next ? "next" : "previous"): holding the window at (\(Int(hold.x)),\(Int(hold.y)))")
-        mouse(.mouseMoved, at: hold)
-        after(0.05) { mouse(.leftMouseDown, at: hold) }
-        // A window only counts as held once it has moved a little.
-        after(0.12) { mouse(.leftMouseDragged, at: CGPoint(x: hold.x + 3, y: hold.y + 3)) }
-        after(0.18) { mouse(.leftMouseDragged, at: CGPoint(x: hold.x + 6, y: hold.y + 6)) }
-        after(0.26) { key(down: true) }
-        after(0.30) { key(down: false) }
-        // The desktops slide for about half a second; let go when they have arrived.
-        after(0.95) { mouse(.leftMouseDragged, at: hold) }
-        after(1.02) { mouse(.leftMouseUp, at: hold) }
-        after(1.10) {
-            CGWarpMouseCursorPosition(pointer)
-            // Holding it nudged the window: put it back exactly where it was.
-            window.setPosition(frame.origin)
-            isRunning = false
-            Log.write("desktop move: done, window at \(window.frame.map(Log.describe) ?? "unknown")")
-            completion?()
+        func perform() {
+            Log.write("desktop move \(next ? "next" : "previous"): holding the window at (\(Int(hold.x)),\(Int(hold.y)))")
+            mouse(.mouseMoved, at: hold)
+            after(0.05) { mouse(.leftMouseDown, at: hold) }
+            // A window only counts as held once it has moved a little.
+            after(0.12) { mouse(.leftMouseDragged, at: CGPoint(x: hold.x + 3, y: hold.y + 3)) }
+            after(0.18) { mouse(.leftMouseDragged, at: CGPoint(x: hold.x + 6, y: hold.y + 6)) }
+            after(0.26) { key(down: true) }
+            after(0.30) { key(down: false) }
+            // The desktops slide for about half a second; let go when they have arrived.
+            after(0.95) { mouse(.leftMouseDragged, at: hold) }
+            after(1.02) { mouse(.leftMouseUp, at: hold) }
+            after(1.10) {
+                CGWarpMouseCursorPosition(pointer)
+                // Holding it nudged the window: put it back exactly where it was.
+                window.setPosition(frame.origin)
+                isRunning = false
+                Log.write("desktop move: done, window at \(window.frame.map(Log.describe) ?? "unknown")")
+                completion?()
+            }
         }
+        // Wait for the keys of the shortcut that started this to come up, so
+        // they mix into neither the press nor the system shortcut. Not forever:
+        // someone holding a key down still gets the move.
+        func whenKeysAreUp(tries: Int) {
+            if tries == 0 || modifiersHeld().isEmpty {
+                if tries == 0 { Log.write("desktop move: modifier keys still held, going ahead") }
+                perform()
+            } else {
+                after(0.03) { whenKeysAreUp(tries: tries - 1) }
+            }
+        }
+        whenKeysAreUp(tries: 25)
         return true
     }
 }
