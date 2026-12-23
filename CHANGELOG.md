@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/dever-labs/snaply/compare/v0.3.0...v0.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* a window's old size is not forgotten when its app does not answer during a drag ([#22](https://github.com/dever-labs/snaply/issues/22)) ([c740f9f](https://github.com/dever-labs/snaply/commit/c740f9f84b5083eb4090ad819c48803f6630e768))
+
 ## [0.3.0](https://github.com/dever-labs/snaply/compare/v0.2.0...v0.3.0) (2026-12-22)
 
 
