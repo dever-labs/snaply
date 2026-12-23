@@ -26,7 +26,9 @@ final class SnapEngine {
     /// A window that left its zone but could not take its old size back yet.
     private struct PendingRestore {
         let id: CGWindowID
-        let window: AXWindow
+        let pid: pid_t
+        /// Nil when the app did not answer while its window was being dragged.
+        var window: AXWindow?
         let size: CGSize
     }
 
@@ -146,15 +148,23 @@ final class SnapEngine {
     func windowLeftZone(id: CGWindowID, pid: pid_t, boundsAtDragStart: CGRect, boundsNow: CGRect) {
         guard let remembered = memory.removeValue(forKey: id) else { return }
         guard config.restoreSizeOnUnsnap,
-            Geometry.approximatelyEqual(remembered.snappedFrame, boundsAtDragStart, tolerance: 4),
-            let window = AXWindow.find(pid: pid, matching: boundsNow)
+            Geometry.approximatelyEqual(remembered.snappedFrame, boundsAtDragStart, tolerance: 4)
         else { return }
+        // An app that is busy with the drag may not answer. The size is then
+        // still owed, not forgotten: it is given back at the drop, or carried
+        // over if the window is dropped into a zone.
+        guard let window = AXWindow.find(pid: pid, matching: boundsNow) else {
+            Log.write("restore: the window did not answer during the drag, trying again at the drop")
+            pendingRestore = PendingRestore(id: id, pid: pid, window: nil, size: remembered.originalSize)
+            return
+        }
         window.setSize(remembered.originalSize)
         // macOS clips a resize at the edge of the display, so a window leaving
         // a zone on the right or bottom edge cannot grow back where it is.
-        // Finish the job when it is dropped.
-        if let now = window.frame, !SnapEngine.sameSize(now.size, remembered.originalSize) {
-            pendingRestore = PendingRestore(id: id, window: window, size: remembered.originalSize)
+        // Finish the job when it is dropped. The same when the result cannot be read.
+        let restored = window.frame.map { SnapEngine.sameSize($0.size, remembered.originalSize) } ?? false
+        if !restored {
+            pendingRestore = PendingRestore(id: id, pid: pid, window: window, size: remembered.originalSize)
         }
     }
 
@@ -172,9 +182,15 @@ final class SnapEngine {
         let delays = [0.05, 0.3]
         for delay in delays {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.restoreGeneration == generation, let pending = self.pendingRestore else { return }
-                if let frame = pending.window.frame, !SnapEngine.sameSize(frame.size, pending.size) {
-                    pending.window.setSize(pending.size)
+                guard let self, self.restoreGeneration == generation, var pending = self.pendingRestore else { return }
+                if pending.window == nil,
+                    let bounds = WindowServer.onScreenWindows().first(where: { $0.id == pending.id })?.bounds
+                {
+                    pending.window = AXWindow.find(pid: pending.pid, matching: bounds)
+                    self.pendingRestore = pending
+                }
+                if let window = pending.window, let frame = window.frame, !SnapEngine.sameSize(frame.size, pending.size) {
+                    window.setSize(pending.size)
                 }
                 if delay == delays.last { self.pendingRestore = nil }
             }
