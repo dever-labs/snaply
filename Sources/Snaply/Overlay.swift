@@ -9,6 +9,43 @@ final class OverlayController {
 
     private(set) var isVisible = false
 
+    private struct Shown {
+        let screens: [(screen: ResolvedScreen, zones: [PlacedZone])]
+        let activeScreenID: String?
+        let highlighted: Set<Int>
+        let display: DragDisplay
+    }
+    /// What is on screen now, to draw it again after a change of desktop.
+    private var shown: Shown?
+    private var spaceObserver: NSObjectProtocol?
+
+    init() {
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.activeSpaceChanged() }
+    }
+
+    deinit {
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+    }
+
+    /// A kept window can stay behind on the desktop (Space) it was first shown
+    /// on, although it is set to join all of them: the zones then work on the
+    /// other desktops but cannot be seen. A new window always appears on the
+    /// desktop in front, so the kept ones are dropped when the desktop changes,
+    /// and drawn again at once if a drag is showing zones (a window can be
+    /// carried to another desktop mid-drag).
+    func activeSpaceChanged() {
+        windows.values.forEach { $0.orderOut(nil) }
+        windows.removeAll()
+        if isVisible, let shown {
+            show(shown.screens, activeScreenID: shown.activeScreenID, highlighted: shown.highlighted, display: shown.display)
+        }
+    }
+
+    /// Number of overlay windows currently kept; for tests.
+    var windowCount: Int { windows.count }
+
     /// Shows (or updates) the zones on the given displays. `highlighted` are the
     /// zone ids the pointer currently selects on `activeScreenID`.
     func show(
@@ -31,12 +68,15 @@ final class OverlayController {
         }
         for id in stale { windows[id]?.orderOut(nil) }
         isVisible = !screens.isEmpty
+        shown = isVisible
+            ? Shown(screens: screens, activeScreenID: activeScreenID, highlighted: highlighted, display: display) : nil
     }
 
     func hide() {
         guard isVisible else { return }
         windows.values.forEach { $0.orderOut(nil) }
         isVisible = false
+        shown = nil
     }
 
     /// Displays changed: drop the cached windows, they are rebuilt on demand.
@@ -44,6 +84,7 @@ final class OverlayController {
         windows.values.forEach { $0.orderOut(nil) }
         windows.removeAll()
         isVisible = false
+        shown = nil
     }
 
     private func makeWindow(for screen: ResolvedScreen) -> OverlayWindow {
