@@ -356,4 +356,33 @@ final class AppLogicTests: XCTestCase {
             XCTAssertGreaterThan(permission.fittingSize.height, 150)
         }
     }
+
+    // MARK: The overlay and desktops
+
+    func testOverlayWindowsAreRebuiltWhenTheDesktopChanges() throws {
+        let screen = try XCTUnwrap(Screens.all().first, "No display.")
+        let zones = Geometry.place(Config().layouts[0], on: screen.geometry, gap: 8)
+        let overlay = OverlayController()
+        defer { overlay.reset() }
+
+        // Nothing showing: the kept windows are dropped, nothing appears.
+        overlay.show([(screen, zones)], activeScreenID: screen.geometry.id, highlighted: [1])
+        overlay.hide()
+        XCTAssertEqual(overlay.windowCount, 1, "The window is kept between drags.")
+        overlay.activeSpaceChanged()
+        XCTAssertEqual(overlay.windowCount, 0)
+        XCTAssertFalse(overlay.isVisible)
+
+        // Showing zones, as when a window is carried to another desktop: drawn again at once.
+        overlay.show([(screen, zones)], activeScreenID: screen.geometry.id, highlighted: [1])
+        overlay.activeSpaceChanged()
+        XCTAssertTrue(overlay.isVisible)
+        XCTAssertEqual(overlay.windowCount, 1)
+
+        // The system's notification reaches it.
+        overlay.hide()
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(overlay.windowCount, 0)
+    }
 }
